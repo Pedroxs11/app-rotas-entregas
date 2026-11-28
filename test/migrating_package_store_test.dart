@@ -10,6 +10,7 @@ class FakeStore implements PackageStore {
   bool optimized;
   bool failNextSave;
   bool corruptNextSave;
+  bool alterNextSave;
   bool failClearBeforeMutation;
   bool failClearAfterMutation;
   int saves=0;
@@ -20,6 +21,7 @@ class FakeStore implements PackageStore {
     this.optimized=false,
     this.failNextSave=false,
     this.corruptNextSave=false,
+    this.alterNextSave=false,
     this.failClearBeforeMutation=false,
     this.failClearAfterMutation=false,
   }):packages=[...?packages];
@@ -37,8 +39,17 @@ class FakeStore implements PackageStore {
       failNextSave=false;
       throw StateError('simulated write failure');
     }
-    packages=corruptNextSave&&value.isNotEmpty?[value.last]:[...value];
+    if(corruptNextSave&&value.isNotEmpty){
+      packages=[value.last];
+    }else if(alterNextSave&&value.isNotEmpty){
+      // Keep IDs and ordering intact while simulating a lossy migration of a
+      // package field such as its custom compartment label.
+      packages=[value.first.copyWith(clearPhysicalZone:true),...value.skip(1)];
+    }else{
+      packages=[...value];
+    }
     corruptNextSave=false;
+    alterNextSave=false;
     if(routeOptimized!=null)optimized=routeOptimized;
   }
 
@@ -128,6 +139,31 @@ void main(){
 
     await expectLater(store.load(),throwsStateError);
     expect(legacy.packages.map((p)=>p.id),['a','b']);
+  });
+
+  test('verification rejects migration that changes package fields while preserving ids and order',() async {
+    final original=pkg('custom-label',1).copyWith(
+      physicalZone:'Etiqueta: frágil',
+      trackingCode:'TRACK-001',
+      recipient:'Maria',
+      status:DeliveryStatus.delivered,
+      completedAt:DateTime.utc(2026,11,28,12),
+    );
+    final primary=FakeStore(alterNextSave:true);
+    final legacy=FakeStore(packages:[original],optimized:true);
+    final store=MigratingPackageStore(primary:primary,legacy:legacy);
+
+    await expectLater(store.load(),throwsStateError);
+    expect(primary.packages.single.id,original.id);
+    expect(primary.packages.single.physicalZone,isNull);
+    expect(legacy.packages.single.toJson(),original.toJson());
+
+    // The legacy copy remains authoritative until the complete payload can
+    // be copied and verified on a subsequent attempt.
+    final recovered=await store.load();
+    expect(recovered.single.toJson(),original.toJson());
+    expect(await store.loadRouteOptimized(),isTrue);
+    expect(primary.saves,2);
   });
 
   test('clear removes both stores and prevents legacy resurrection',() async {
