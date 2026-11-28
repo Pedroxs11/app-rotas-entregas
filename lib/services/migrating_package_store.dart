@@ -15,6 +15,7 @@ class MigratingPackageStore implements PackageStore {
   final PackageStore primary;
   final PackageStore legacy;
   bool _migrationChecked=false;
+  Future<void>? _migrationInProgress;
 
   static const _pendingMigrationKey='package_store_migration_pending_v1';
 
@@ -52,8 +53,25 @@ class MigratingPackageStore implements PackageStore {
     }
   }
 
-  Future<void> _ensureMigrated() async {
-    if(_migrationChecked)return;
+  Future<void> _ensureMigrated() {
+    if(_migrationChecked)return Future<void>.value();
+    final inProgress=_migrationInProgress;
+    if(inProgress!=null)return inProgress;
+
+    // load(), loadRouteOptimized(), save(), and clear() may be called together
+    // during startup. Share one migration attempt so two readers cannot race
+    // to write, verify, or roll back the same primary snapshot.
+    late final Future<void> attempt;
+    attempt=_performMigration().whenComplete(() {
+      if(identical(_migrationInProgress,attempt)){
+        _migrationInProgress=null;
+      }
+    });
+    _migrationInProgress=attempt;
+    return attempt;
+  }
+
+  Future<void> _performMigration() async {
 
     final preferences=await SharedPreferences.getInstance();
     // A previous process may have stopped while a migration was only partly

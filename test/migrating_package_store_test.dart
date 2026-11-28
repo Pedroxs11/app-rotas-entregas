@@ -16,6 +16,7 @@ class FakeStore implements PackageStore {
   bool failClearAfterMutation;
   int saves=0;
   int clears=0;
+  final Duration loadDelay;
 
   FakeStore({
     List<DeliveryPackage>? packages,
@@ -26,10 +27,14 @@ class FakeStore implements PackageStore {
     this.failNextEmptySave=false,
     this.failClearBeforeMutation=false,
     this.failClearAfterMutation=false,
+    this.loadDelay=Duration.zero,
   }):packages=[...?packages];
 
   @override
-  Future<List<DeliveryPackage>> load() async=>[...packages];
+  Future<List<DeliveryPackage>> load() async {
+    if(loadDelay>Duration.zero)await Future<void>.delayed(loadDelay);
+    return [...packages];
+  }
 
   @override
   Future<bool> loadRouteOptimized() async=>optimized;
@@ -105,6 +110,25 @@ void main(){
     expect(await store.loadRouteOptimized(),isTrue);
     expect(primary.saves,1);
     expect(legacy.packages,hasLength(3));
+  });
+
+  test('concurrent initial reads share a single legacy migration',() async {
+    final primary=FakeStore(loadDelay:const Duration(milliseconds:10));
+    final legacy=FakeStore(packages:[pkg('a',1),pkg('b',2)],optimized:true);
+    final store=MigratingPackageStore(primary:primary,legacy:legacy);
+
+    // App startup can request packages and route metadata at the same time.
+    final firstLoad=store.load();
+    final secondLoad=store.load();
+    final optimizedLoad=store.loadRouteOptimized();
+
+    final loaded=await Future.wait([firstLoad,secondLoad]);
+    expect(
+      loaded.map((packages)=>packages.map((p)=>p.id).toList()).toList(),
+      [['a','b'],['a','b']],
+    );
+    expect(await optimizedLoad,isTrue);
+    expect(primary.saves,1);
   });
 
   test('existing primary data wins over stale legacy data',() async {
