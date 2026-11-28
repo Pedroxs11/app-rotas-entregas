@@ -140,6 +140,19 @@ void main(){
     expect(primary.saves,0);
   });
 
+  test('empty optimized primary state wins over stale legacy packages',() async {
+    final primary=FakeStore(optimized:true);
+    final legacy=FakeStore(packages:[pkg('stale-legacy',1)],optimized:false);
+    final store=MigratingPackageStore(primary:primary,legacy:legacy);
+
+    // An empty but optimized primary route is intentional state, not an
+    // uninitialized database. Old legacy packages must not resurrect.
+    expect(await store.load(),isEmpty);
+    expect(await store.loadRouteOptimized(),isTrue);
+    expect(primary.saves,0);
+    expect(legacy.packages.single.id,'stale-legacy');
+  });
+
   test('migrates route metadata even when legacy package list is empty',() async {
     final primary=FakeStore();
     final legacy=FakeStore(optimized:true);

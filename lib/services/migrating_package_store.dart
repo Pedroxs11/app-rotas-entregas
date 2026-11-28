@@ -81,7 +81,10 @@ class MigratingPackageStore implements PackageStore {
     }
 
     final current=await primary.load();
-    if(current.isNotEmpty){
+    final currentOptimized=await primary.loadRouteOptimized();
+    // An empty package list can still be a meaningful primary snapshot.
+    // Preserve its route metadata instead of importing stale legacy packages.
+    if(current.isNotEmpty||currentOptimized){
       _migrationChecked=true;
       return;
     }
