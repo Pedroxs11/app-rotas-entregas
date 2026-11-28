@@ -85,6 +85,22 @@ class SqlitePackageStore implements PackageStore {
     List<DeliveryPackage> packages, {
     bool? routeOptimized,
   }) async {
+    // A duplicate id would otherwise be processed twice against the same
+    // existing row. The later update could silently overwrite its sort order
+    // and the id-set used below could make another package disappear. Reject
+    // invalid snapshots before opening a transaction so the stored route is
+    // left completely untouched.
+    final ids = <String>{};
+    for (final package in packages) {
+      if (!ids.add(package.id)) {
+        throw ArgumentError.value(
+          package.id,
+          'packages',
+          'Package IDs must be unique.',
+        );
+      }
+    }
+
     final db = await _db();
     await db.transaction((txn) async {
       // Compare the current rows before writing. A compartment assignment or
@@ -97,7 +113,6 @@ class SqlitePackageStore implements PackageStore {
       final existingById = <String, Map<String, Object?>>{
         for (final row in existingRows) row['id']! as String: row,
       };
-      final ids = packages.map((package) => package.id).toSet();
       final batch = txn.batch();
       var hasWrites = false;
 
