@@ -11,6 +11,7 @@ class FakeStore implements PackageStore {
   bool failNextSave;
   bool corruptNextSave;
   bool alterNextSave;
+  bool failNextEmptySave;
   bool failClearBeforeMutation;
   bool failClearAfterMutation;
   int saves=0;
@@ -22,6 +23,7 @@ class FakeStore implements PackageStore {
     this.failNextSave=false,
     this.corruptNextSave=false,
     this.alterNextSave=false,
+    this.failNextEmptySave=false,
     this.failClearBeforeMutation=false,
     this.failClearAfterMutation=false,
   }):packages=[...?packages];
@@ -35,6 +37,10 @@ class FakeStore implements PackageStore {
   @override
   Future<void> save(List<DeliveryPackage> value,{bool? routeOptimized}) async {
     saves++;
+    if(failNextEmptySave&&value.isEmpty){
+      failNextEmptySave=false;
+      throw StateError('simulated empty snapshot rollback failure');
+    }
     if(failNextSave){
       failNextSave=false;
       throw StateError('simulated write failure');
@@ -141,7 +147,7 @@ void main(){
     expect(legacy.packages.map((p)=>p.id),['a','b']);
   });
 
-  test('verification rejects migration that changes package fields while preserving ids and order',() async {
+  test('verification rejects lossy package fields and resets the unverified primary snapshot',() async {
     final original=pkg('custom-label',1).copyWith(
       physicalZone:'Etiqueta: frágil',
       trackingCode:'TRACK-001',
@@ -154,8 +160,8 @@ void main(){
     final store=MigratingPackageStore(primary:primary,legacy:legacy);
 
     await expectLater(store.load(),throwsStateError);
-    expect(primary.packages.single.id,original.id);
-    expect(primary.packages.single.physicalZone,isNull);
+    expect(primary.packages,isEmpty);
+    expect(primary.optimized,isFalse);
     expect(legacy.packages.single.toJson(),original.toJson());
 
     // The legacy copy remains authoritative until the complete payload can
@@ -164,6 +170,33 @@ void main(){
     expect(recovered.single.toJson(),original.toJson());
     expect(await store.loadRouteOptimized(),isTrue);
     expect(primary.saves,2);
+  });
+
+  test('pending migration marker forces recovery after restart when rollback initially fails',() async {
+    final original=pkg('restart-recovery',1).copyWith(
+      physicalZone:'Etiqueta: frágil',
+      trackingCode:'TRACK-RESTART',
+      recipient:'João',
+    );
+    final primary=FakeStore(
+      alterNextSave:true,
+      failClearBeforeMutation:true,
+      failNextEmptySave:true,
+    );
+    final legacy=FakeStore(packages:[original],optimized:true);
+    final firstStore=MigratingPackageStore(primary:primary,legacy:legacy);
+
+    await expectLater(firstStore.load(),throwsStateError);
+    expect(primary.packages.single.physicalZone,isNull);
+    expect(legacy.packages.single.toJson(),original.toJson());
+
+    // Simulate a new application process. The persisted marker must cause
+    // cleanup before a non-empty but unverified primary snapshot is accepted.
+    final reopenedStore=MigratingPackageStore(primary:primary,legacy:legacy);
+    final recovered=await reopenedStore.load();
+    expect(recovered.single.toJson(),original.toJson());
+    expect(await reopenedStore.loadRouteOptimized(),isTrue);
+    expect(primary.saves,3);
   });
 
   test('clear removes both stores and prevents legacy resurrection',() async {

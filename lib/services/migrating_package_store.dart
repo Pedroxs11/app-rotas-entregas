@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../domain/models.dart';
 import 'package_store.dart';
 
@@ -14,10 +16,51 @@ class MigratingPackageStore implements PackageStore {
   final PackageStore legacy;
   bool _migrationChecked=false;
 
+  static const _pendingMigrationKey='package_store_migration_pending_v1';
+
   MigratingPackageStore({required this.primary,required this.legacy});
+
+  /// Clears a primary snapshot that was written by an unverified migration.
+  /// The legacy store remains untouched and is still the recovery source.
+  Future<void> _resetUnverifiedPrimary() async {
+    Object? clearError;
+    try {
+      await primary.clear();
+    } catch(error) {
+      // Some stores can report an error after partially or fully clearing.
+      // Verify the actual state before deciding whether a fallback is needed.
+      clearError=error;
+    }
+
+    try {
+      var packages=await primary.load();
+      var optimized=await primary.loadRouteOptimized();
+      if(packages.isNotEmpty||optimized){
+        // Fallback for stores whose clear failed before changing anything.
+        await primary.save(const [],routeOptimized:false);
+        packages=await primary.load();
+        optimized=await primary.loadRouteOptimized();
+      }
+      if(packages.isNotEmpty||optimized){
+        throw StateError('Primary store still contains unverified migration data.');
+      }
+    }catch(error){
+      throw StateError(
+        'Could not reset unverified primary package data. '
+        'Clear error: $clearError. Verification error: $error',
+      );
+    }
+  }
 
   Future<void> _ensureMigrated() async {
     if(_migrationChecked)return;
+
+    final preferences=await SharedPreferences.getInstance();
+    // A previous process may have stopped while a migration was only partly
+    // verified. Never treat that non-empty primary snapshot as valid.
+    if(preferences.getBool(_pendingMigrationKey)==true){
+      await _resetUnverifiedPrimary();
+    }
 
     final current=await primary.load();
     if(current.isNotEmpty){
@@ -31,28 +74,60 @@ class MigratingPackageStore implements PackageStore {
     // Metadata also matters. A route can legitimately have no packages while
     // still carrying state that must survive an application upgrade.
     if(old.isEmpty&&!optimized){
+      await preferences.remove(_pendingMigrationKey);
       _migrationChecked=true;
       return;
     }
 
-    await primary.save(old,routeOptimized:optimized);
-
-    // Do not silently abandon the rollback copy if the primary store did not
-    // persist exactly what was requested. A failed verification can be retried
-    // on the next call because _migrationChecked remains false.
-    final migrated=await primary.load();
-    final migratedOptimized=await primary.loadRouteOptimized();
-    // Matching IDs and order is not enough: migration must preserve every
-    // field, including custom compartment labels, tracking data, address
-    // details, delivery status, and completion history.
-    final samePackages=migrated.length==old.length&&
-        jsonEncode(migrated.map((package)=>package.toJson()).toList())==
-        jsonEncode(old.map((package)=>package.toJson()).toList());
-    if(!samePackages||migratedOptimized!=optimized){
-      throw StateError('Legacy package migration could not be verified.');
+    // Persist the recovery marker before touching the primary store. If the
+    // process is killed, the next startup knows this snapshot is unverified.
+    final markerSaved=await preferences.setBool(_pendingMigrationKey,true);
+    if(!markerSaved){
+      throw StateError('Could not record the package migration recovery marker.');
     }
 
-    _migrationChecked=true;
+    try{
+      await primary.save(old,routeOptimized:optimized);
+
+      // Do not silently abandon the rollback copy if the primary store did not
+      // persist exactly what was requested. A failed verification can be retried
+      // on the next call because the recovery marker remains set.
+      final migrated=await primary.load();
+      final migratedOptimized=await primary.loadRouteOptimized();
+      // Matching IDs and order is not enough: migration must preserve every
+      // field, including custom compartment labels, tracking data, address
+      // details, delivery status, and completion history.
+      final samePackages=migrated.length==old.length&&
+          jsonEncode(migrated.map((package)=>package.toJson()).toList())==
+          jsonEncode(old.map((package)=>package.toJson()).toList());
+      if(!samePackages||migratedOptimized!=optimized){
+        throw StateError('Legacy package migration could not be verified.');
+      }
+
+      final markerRemoved=await preferences.remove(_pendingMigrationKey);
+      if(!markerRemoved){
+        throw StateError('Could not finalize the package migration recovery marker.');
+      }
+      _migrationChecked=true;
+    }catch(error,stackTrace){
+      // The primary was empty before this migration. Remove any partial or
+      // lossy snapshot so a later read cannot mistake it for valid new data.
+      // If rollback itself fails, the persistent marker forces the next
+      // process to retry cleanup before inspecting the primary store.
+      try{
+        await _resetUnverifiedPrimary();
+      }catch(rollbackError){
+        Error.throwWithStackTrace(
+          StateError(
+            'Legacy package migration failed: $error. '
+            'The recovery marker remains set, but primary rollback could not '
+            'be confirmed: $rollbackError',
+          ),
+          stackTrace,
+        );
+      }
+      Error.throwWithStackTrace(error,stackTrace);
+    }
   }
 
   @override
