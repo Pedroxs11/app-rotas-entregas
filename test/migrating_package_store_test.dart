@@ -236,6 +236,31 @@ void main(){
     expect(primary.saves,3);
   });
 
+  test('interrupted clear finishes before stale legacy packages can be imported',() async {
+    // Simulate process termination after the primary was cleared but before
+    // the legacy store was touched. The durable marker must finish the clear.
+    SharedPreferences.setMockInitialValues({
+      'package_store_clear_pending_v1':true,
+    });
+    final primary=FakeStore();
+    final legacy=FakeStore(
+      packages:[pkg('stale-after-interrupted-clear',1)],
+      optimized:true,
+    );
+    final store=MigratingPackageStore(primary:primary,legacy:legacy);
+
+    expect(await store.load(),isEmpty);
+    expect(await store.loadRouteOptimized(),isFalse);
+    expect(primary.clears,1);
+    expect(legacy.clears,1);
+    expect(primary.saves,0);
+    expect(legacy.packages,isEmpty);
+    expect(legacy.optimized,isFalse);
+
+    final preferences=await SharedPreferences.getInstance();
+    expect(preferences.getBool('package_store_clear_pending_v1'),isNull);
+  });
+
   test('clear removes both stores and prevents legacy resurrection',() async {
     final primary=FakeStore(packages:[pkg('new',1)],optimized:true);
     final legacy=FakeStore(packages:[pkg('old',2)],optimized:true);

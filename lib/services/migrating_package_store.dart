@@ -18,6 +18,7 @@ class MigratingPackageStore implements PackageStore {
   Future<void>? _migrationInProgress;
 
   static const _pendingMigrationKey='package_store_migration_pending_v1';
+  static const _pendingClearKey='package_store_clear_pending_v1';
 
   MigratingPackageStore({required this.primary,required this.legacy});
 
@@ -53,6 +54,28 @@ class MigratingPackageStore implements PackageStore {
     }
   }
 
+  /// Finishes a user-requested clear before any legacy migration can run.
+  /// The durable marker protects the gap between clearing the primary and
+  /// clearing the legacy store if the process is interrupted.
+  Future<void> _completePendingClear(SharedPreferences preferences) async {
+    await primary.clear();
+    await legacy.clear();
+
+    final primaryPackages=await primary.load();
+    final primaryOptimized=await primary.loadRouteOptimized();
+    final legacyPackages=await legacy.load();
+    final legacyOptimized=await legacy.loadRouteOptimized();
+    if(primaryPackages.isNotEmpty||primaryOptimized||
+        legacyPackages.isNotEmpty||legacyOptimized){
+      throw StateError('Pending package store clear could not be verified.');
+    }
+
+    // Leaving either marker behind is safe: a future startup repeats this
+    // idempotent clear before it can inspect or import legacy data.
+    await preferences.remove(_pendingMigrationKey);
+    await preferences.remove(_pendingClearKey);
+  }
+
   Future<void> _ensureMigrated() {
     if(_migrationChecked)return Future<void>.value();
     final inProgress=_migrationInProgress;
@@ -74,6 +97,15 @@ class MigratingPackageStore implements PackageStore {
   Future<void> _performMigration() async {
 
     final preferences=await SharedPreferences.getInstance();
+    // A process may have stopped after clearing the primary store but before
+    // clearing the legacy copy. Finish the requested clear before migration,
+    // otherwise old packages could be resurrected on the next launch.
+    if(preferences.getBool(_pendingClearKey)==true){
+      await _completePendingClear(preferences);
+      _migrationChecked=true;
+      return;
+    }
+
     // A previous process may have stopped while a migration was only partly
     // verified. Never treat that non-empty primary snapshot as valid.
     if(preferences.getBool(_pendingMigrationKey)==true){
@@ -184,9 +216,14 @@ class MigratingPackageStore implements PackageStore {
     final legacyPackages=await legacy.load();
     final legacyOptimized=await legacy.loadRouteOptimized();
 
+    final preferences=await SharedPreferences.getInstance();
+    final markerSaved=await preferences.setBool(_pendingClearKey,true);
+    if(!markerSaved){
+      throw StateError('Could not record the package store clear recovery marker.');
+    }
+
     try{
-      await primary.clear();
-      await legacy.clear();
+      await _completePendingClear(preferences);
       _migrationChecked=true;
     }catch(error,stackTrace){
       Object? primaryRollbackError;
@@ -204,16 +241,31 @@ class MigratingPackageStore implements PackageStore {
         legacyRollbackError=rollbackError;
       }
 
-      // Re-check migration on the next read. If restoring the primary failed
-      // but the legacy rollback succeeded, migration can still recover the data.
+      // If both snapshots were restored, remove the marker so a retry can
+      // continue from the recovered route. If rollback was incomplete, keep
+      // it set: the next process must finish the clear rather than resurrect
+      // an inconsistent legacy snapshot.
+      Object? markerRollbackError;
+      if(primaryRollbackError==null&&legacyRollbackError==null){
+        try{
+          final removed=await preferences.remove(_pendingClearKey);
+          if(!removed){
+            markerRollbackError=StateError('Could not remove the package store clear recovery marker.');
+          }
+        }catch(markerError){
+          markerRollbackError=markerError;
+        }
+      }
       _migrationChecked=false;
 
-      if(primaryRollbackError!=null||legacyRollbackError!=null){
+      if(primaryRollbackError!=null||legacyRollbackError!=null||markerRollbackError!=null){
         final failures=<String>[
           if(primaryRollbackError!=null)
             'primary rollback failed: $primaryRollbackError',
           if(legacyRollbackError!=null)
             'legacy rollback failed: $legacyRollbackError',
+          if(markerRollbackError!=null)
+            'clear recovery marker rollback failed: $markerRollbackError',
         ];
         Error.throwWithStackTrace(
           StateError(
