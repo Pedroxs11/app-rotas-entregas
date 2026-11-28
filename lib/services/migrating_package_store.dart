@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../domain/models.dart';
 import 'package_store.dart';
 
@@ -40,8 +42,12 @@ class MigratingPackageStore implements PackageStore {
     // on the next call because _migrationChecked remains false.
     final migrated=await primary.load();
     final migratedOptimized=await primary.loadRouteOptimized();
+    // Matching IDs and order is not enough: migration must preserve every
+    // field, including custom compartment labels, tracking data, address
+    // details, delivery status, and completion history.
     final samePackages=migrated.length==old.length&&
-        List.generate(old.length,(i)=>migrated[i].id==old[i].id).every((v)=>v);
+        jsonEncode(migrated.map((package)=>package.toJson()).toList())==
+        jsonEncode(old.map((package)=>package.toJson()).toList());
     if(!samePackages||migratedOptimized!=optimized){
       throw StateError('Legacy package migration could not be verified.');
     }
