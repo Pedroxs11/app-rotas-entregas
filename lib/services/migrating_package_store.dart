@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +17,7 @@ class MigratingPackageStore implements PackageStore {
   final PackageStore legacy;
   bool _migrationChecked=false;
   Future<void>? _migrationInProgress;
+  Future<void> _operationTail = Future<void>.value();
 
   static const _pendingMigrationKey='package_store_migration_pending_v1';
   static const _pendingClearKey='package_store_clear_pending_v1';
@@ -74,6 +76,22 @@ class MigratingPackageStore implements PackageStore {
     // idempotent clear before it can inspect or import legacy data.
     await preferences.remove(_pendingMigrationKey);
     await preferences.remove(_pendingClearKey);
+  }
+
+  /// Serializes reads and writes so a save cannot finish after a concurrent
+  /// clear and accidentally recreate a route that the user just removed.
+  Future<T> _serializeOperation<T>(Future<T> Function() operation) {
+    final previous = _operationTail;
+    final release = Completer<void>();
+    _operationTail = release.future;
+    return () async {
+      try {
+        await previous;
+        return await operation();
+      } finally {
+        if (!release.isCompleted) release.complete();
+      }
+    }();
   }
 
   Future<void> _ensureMigrated() {
@@ -184,25 +202,33 @@ class MigratingPackageStore implements PackageStore {
   }
 
   @override
-  Future<List<DeliveryPackage>> load() async {
-    await _ensureMigrated();
-    return primary.load();
+  Future<List<DeliveryPackage>> load() {
+    return _serializeOperation(() async {
+      await _ensureMigrated();
+      return primary.load();
+    });
   }
 
   @override
-  Future<bool> loadRouteOptimized() async {
-    await _ensureMigrated();
-    return primary.loadRouteOptimized();
+  Future<bool> loadRouteOptimized() {
+    return _serializeOperation(() async {
+      await _ensureMigrated();
+      return primary.loadRouteOptimized();
+    });
   }
 
   @override
-  Future<void> save(List<DeliveryPackage> packages,{bool? routeOptimized}) async {
-    await _ensureMigrated();
-    await primary.save(packages,routeOptimized:routeOptimized);
+  Future<void> save(List<DeliveryPackage> packages,{bool? routeOptimized}) {
+    return _serializeOperation(() async {
+      await _ensureMigrated();
+      await primary.save(packages,routeOptimized:routeOptimized);
+    });
   }
 
   @override
-  Future<void> clear() async {
+  Future<void> clear() {
+    return _serializeOperation(() async {
+      await _ensureMigrated();
     // Clear must observe the same migrated snapshot that load() would expose.
     // Otherwise a failed legacy clear could restore data into an empty primary
     // store and have that stale route imported again on the next startup.
@@ -278,5 +304,6 @@ class MigratingPackageStore implements PackageStore {
 
       Error.throwWithStackTrace(error,stackTrace);
     }
+    });
   }
 }
