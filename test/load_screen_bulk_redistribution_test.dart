@@ -300,6 +300,21 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
         state.dispose();
+
+        // Reopening the organizer must preserve the cleared assigned package,
+        // the still-unassigned selected package, and the untouched compartment.
+        final resumed = AppState(store: store);
+        await resumed.init();
+
+        expect(resumed.startupError, isNull);
+        expect(resumed.vehicleType, vehicle);
+        expect(resumed.packages, hasLength(3));
+        expect(resumed.packages[0].physicalZone, isNull);
+        expect(resumed.packages[1].physicalZone, isNull);
+        expect(resumed.packages[2].physicalZone, secondZone);
+        expect(store.saves, 1);
+
+        resumed.dispose();
       }
     },
   );
