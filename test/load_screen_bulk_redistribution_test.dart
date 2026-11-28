@@ -297,12 +297,38 @@ void main() {
         expect(store.saves, 1);
         expect(tester.takeException(), isNull);
 
+        // The unassigned package intentionally remains selected after the
+        // assigned package is removed. The driver can immediately place that
+        // remaining selection in another compartment without reselecting it.
+        final targetZone = isMotorcycle
+            ? 'Bolsa lateral direita'
+            : 'Porta-malas';
+        final targetLabel = isMotorcycle ? 'BOLSA DIREITA' : 'PORTA-MALAS';
+        final targetCompartment = find.text(targetLabel);
+        await Scrollable.ensureVisible(
+          tester.element(targetCompartment),
+          alignment: 0.5,
+          duration: Duration.zero,
+        );
+        await tester.pumpAndSettle();
+        expect(targetCompartment.hitTestable(), findsOneWidget);
+        await tester.tap(targetCompartment);
+        await tester.pumpAndSettle();
+
+        expect(state.packages[0].physicalZone, isNull);
+        expect(state.packages[1].physicalZone, targetZone);
+        expect(state.packages[2].physicalZone, secondZone);
+        expect(find.text('0 pacote(s) selecionado(s)'), findsOneWidget);
+        expect(store.items[1].physicalZone, targetZone);
+        expect(store.saves, 2);
+        expect(tester.takeException(), isNull);
+
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
         state.dispose();
 
-        // Reopening the organizer must preserve the cleared assigned package,
-        // the still-unassigned selected package, and the untouched compartment.
+        // Reopening the organizer must preserve the cleared package, the
+        // newly assigned package, and the untouched compartment.
         final resumed = AppState(store: store);
         await resumed.init();
 
@@ -310,9 +336,9 @@ void main() {
         expect(resumed.vehicleType, vehicle);
         expect(resumed.packages, hasLength(3));
         expect(resumed.packages[0].physicalZone, isNull);
-        expect(resumed.packages[1].physicalZone, isNull);
+        expect(resumed.packages[1].physicalZone, targetZone);
         expect(resumed.packages[2].physicalZone, secondZone);
-        expect(store.saves, 1);
+        expect(store.saves, 2);
 
         resumed.dispose();
       }
