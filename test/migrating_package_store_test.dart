@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app_rotas_entregas/app_state.dart';
 import 'package:app_rotas_entregas/domain/models.dart';
 import 'package:app_rotas_entregas/services/migrating_package_store.dart';
@@ -17,6 +19,8 @@ class FakeStore implements PackageStore {
   int saves=0;
   int clears=0;
   final Duration loadDelay;
+  Completer<void>? nextSaveGate;
+  Completer<void>? saveStarted;
 
   FakeStore({
     List<DeliveryPackage>? packages,
@@ -42,6 +46,13 @@ class FakeStore implements PackageStore {
   @override
   Future<void> save(List<DeliveryPackage> value,{bool? routeOptimized}) async {
     saves++;
+    final gate=nextSaveGate;
+    if(gate!=null){
+      nextSaveGate=null;
+      final started=saveStarted;
+      if(started!=null&&!started.isCompleted)started.complete();
+      await gate.future;
+    }
     if(failNextEmptySave&&value.isEmpty){
       failNextEmptySave=false;
       throw StateError('simulated empty snapshot rollback failure');
@@ -259,6 +270,35 @@ void main(){
 
     final preferences=await SharedPreferences.getInstance();
     expect(preferences.getBool('package_store_clear_pending_v1'),isNull);
+  });
+
+  test('concurrent save and clear are serialized in invocation order',() async {
+    SharedPreferences.setMockInitialValues({});
+    final primary=FakeStore();
+    final legacy=FakeStore();
+    final gate=Completer<void>();
+    final started=Completer<void>();
+    primary.nextSaveGate=gate;
+    primary.saveStarted=started;
+    final store=MigratingPackageStore(primary:primary,legacy:legacy);
+
+    // Hold the first write after migration has completed, then request a clear.
+    // The clear must wait; otherwise it can empty the stores before this delayed
+    // save finishes and the newly saved package would reappear after clear.
+    final saving=store.save([pkg('save-before-clear',1)],routeOptimized:true);
+    await started.future;
+    final clearing=store.clear();
+
+    expect(primary.packages,isEmpty);
+    gate.complete();
+    await Future.wait([saving,clearing]);
+
+    expect(await store.load(),isEmpty);
+    expect(await store.loadRouteOptimized(),isFalse);
+    expect(primary.packages,isEmpty);
+    expect(primary.optimized,isFalse);
+    expect(legacy.packages,isEmpty);
+    expect(legacy.optimized,isFalse);
   });
 
   test('clear removes both stores and prevents legacy resurrection',() async {
