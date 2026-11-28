@@ -558,4 +558,83 @@ void main() {
     expect(store.saves, 3);
   });
 
+
+  test(
+    'vehicle switching clears standard positions but preserves custom labels and delivered history across restart',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'load_vehicle_type': 'car',
+        'load_zones_car': ['Frente esquerda', 'Porta-malas'],
+        'load_zones_motorcycle': [
+          'Baú traseiro',
+          'Bolsa lateral esquerda',
+        ],
+      });
+
+      final store = LoadStore([
+        _p(1, zone: 'Porta-malas'),
+        _p(2, zone: 'A-01'),
+        _p(3, zone: ' A-02 '),
+        _p(4, status: DeliveryStatus.delivered, zone: 'Porta-malas'),
+      ]);
+      final state = AppState(store: store);
+      await state.init();
+
+      // Startup normalizes the legacy custom label without treating it as a
+      // vehicle compartment.
+      expect(state.packages[2].physicalZone, 'A-02');
+      expect(store.saves, 1);
+
+      await state.setVehicleType(VehicleType.motorcycle);
+
+      expect(state.vehicleType, VehicleType.motorcycle);
+      expect(
+        state.packages.map((package) => package.physicalZone).toList(),
+        [null, 'A-01', 'A-02', 'Porta-malas'],
+      );
+
+      state.dispose();
+      final reopened = AppState(store: store);
+      await reopened.init();
+
+      expect(reopened.startupError, isNull);
+      expect(reopened.vehicleType, VehicleType.motorcycle);
+      expect(
+        reopened.packages.map((package) => package.physicalZone).toList(),
+        [null, 'A-01', 'A-02', 'Porta-malas'],
+      );
+
+      await reopened.setVehicleType(VehicleType.car);
+
+      expect(reopened.vehicleType, VehicleType.car);
+      expect(
+        reopened.packages.map((package) => package.physicalZone).toList(),
+        [null, 'A-01', 'A-02', 'Porta-malas'],
+      );
+
+      final preferences = await SharedPreferences.getInstance();
+      expect(
+        preferences.getStringList('load_zones_car'),
+        ['Frente esquerda', 'Porta-malas'],
+      );
+      expect(
+        preferences.getStringList('load_zones_motorcycle'),
+        ['Baú traseiro', 'Bolsa lateral esquerda'],
+      );
+
+      reopened.dispose();
+      final finalRestart = AppState(store: store);
+      await finalRestart.init();
+
+      expect(finalRestart.startupError, isNull);
+      expect(finalRestart.vehicleType, VehicleType.car);
+      expect(
+        finalRestart.packages.map((package) => package.physicalZone).toList(),
+        [null, 'A-01', 'A-02', 'Porta-malas'],
+      );
+      expect(store.saves, 2);
+      finalRestart.dispose();
+    },
+  );
+
 }
