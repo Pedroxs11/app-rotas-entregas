@@ -141,4 +141,54 @@ void main() {
       }
     },
   );
+
+  test(
+    'SQLite rejects duplicate package ids without mutating the saved route',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'rotas-sqlite-duplicate-id-',
+      );
+      SqlitePackageStore? store;
+
+      try {
+        await databaseFactory.setDatabasesPath(directory.path);
+        store = SqlitePackageStore();
+
+        final original = [
+          _package('first', 1, zone: 'Porta-malas'),
+          _package('second', 2, zone: 'Frente esquerda'),
+        ];
+        await store.save(original, routeOptimized: true);
+
+        await expectLater(
+          store.save(
+            [
+              _package('first', 1, zone: 'Porta-malas'),
+              _package('first', 99, zone: 'Frente direita'),
+            ],
+            routeOptimized: false,
+          ),
+          throwsArgumentError,
+        );
+
+        final loaded = await store.load();
+        expect(
+          loaded.map((package) => package.id).toList(),
+          ['first', 'second'],
+        );
+        expect(loaded[0].scanNumber, 1);
+        expect(loaded[0].physicalZone, 'Porta-malas');
+        expect(loaded[1].scanNumber, 2);
+        expect(loaded[1].physicalZone, 'Frente esquerda');
+        expect(
+          await store.loadRouteOptimized(),
+          isTrue,
+          reason: 'Rejected snapshots must not change route metadata.',
+        );
+      } finally {
+        await store?.close();
+        await directory.delete(recursive: true);
+      }
+    },
+  );
 }
