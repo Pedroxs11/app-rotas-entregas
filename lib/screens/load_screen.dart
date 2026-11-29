@@ -603,7 +603,7 @@ class _LoadScreenState extends State<LoadScreen>{
             child:SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)),
           ),
         IconButton(tooltip:'Configurar compartimentos',onPressed:_vehicleSwitching||_loadMutationInProgress?null:_configureZones,icon:const Icon(Icons.tune)),
-        IconButton(tooltip:'Selecionar vários',onPressed:_vehicleSwitching||_loadMutationInProgress?null:_toggleMulti,icon:Icon(multiSelect?Icons.close:Icons.library_add_check)),
+        IconButton(tooltip:multiSelect?'Cancelar seleção múltipla':'Selecionar vários',onPressed:_vehicleSwitching||_loadMutationInProgress?null:_toggleMulti,icon:Icon(multiSelect?Icons.close:Icons.library_add_check)),
         PopupMenuButton<VehicleType>(tooltip:'Veículo',enabled:!_vehicleSwitching&&!_loadMutationInProgress,onSelected:_switchVehicle,itemBuilder:(_)=>const [PopupMenuItem(value:VehicleType.car,child:Text('🚗 Carro')),PopupMenuItem(value:VehicleType.motorcycle,child:Text('🏍️ Moto'))]),
       ]),
       body:AbsorbPointer(absorbing:_vehicleSwitching||_loadMutationInProgress,child:route.isEmpty?const Center(child:Text('Nenhum pacote ativo na rota.')):Column(children:[
