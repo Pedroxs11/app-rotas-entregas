@@ -499,6 +499,32 @@ class _LoadScreenState extends State<LoadScreen>{
     );
   }
 
+  Widget _selectionCountWidget({
+    required EdgeInsets padding,
+    required TextStyle? style,
+  }) {
+    final count = selectedIds.length;
+    final spokenLabel = count == 1
+        ? '1 pacote selecionado'
+        : '$count pacotes selecionados';
+
+    return Padding(
+      padding: padding,
+      child: Semantics(
+        key: const ValueKey('load-selection-count'),
+        container: true,
+        liveRegion: true,
+        label: spokenLabel,
+        child: ExcludeSemantics(
+          child: Text(
+            '$count pacote(s) selecionado(s)',
+            style: style,
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _clearSelected() async {
     if (_vehicleSwitching || _loadMutationInProgress) return;
     final ids = _selectedAssignedPackageIds(_route);
@@ -605,15 +631,12 @@ class _LoadScreenState extends State<LoadScreen>{
                           style: Theme.of(context).textTheme.labelLarge,
                         ),
                         if (multiSelect)
-                          Padding(
+                          _selectionCountWidget(
                             padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              '${selectedIds.length} pacote(s) selecionado(s)',
-                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: Theme.of(context).colorScheme.primary,
-                                  ),
-                            ),
+                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
                           ),
                         const SizedBox(height: 4),
                         LinearProgressIndicator(
@@ -629,14 +652,11 @@ class _LoadScreenState extends State<LoadScreen>{
                               : Theme.of(context).textTheme.titleLarge,
                         ),
                         if (multiSelect)
-                          Padding(
+                          _selectionCountWidget(
                             padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              '${selectedIds.length} pacote(s) selecionado(s)',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: Theme.of(context).colorScheme.primary,
                             ),
                           ),
                         SizedBox(height: compactViewport ? 4 : 6),
