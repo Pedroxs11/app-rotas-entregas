@@ -1270,6 +1270,26 @@ class _LoadScreenState extends State<LoadScreen>{
     _=>zone.toUpperCase(),
   };
 
+  String _packageChipSemanticsLabel(DeliveryPackage package) {
+    final parts = <String>[package.label];
+    final recipient = package.recipient?.trim();
+    if (recipient != null && recipient.isNotEmpty) {
+      parts.add('Destinatário $recipient');
+    }
+    final trackingCode = package.shortTracking;
+    if (trackingCode != null) {
+      parts.add('Código de rastreio $trackingCode');
+    }
+    final formattedAddress = package.address.formatted.trim();
+    final address = formattedAddress.isNotEmpty
+        ? formattedAddress
+        : package.address.raw.trim();
+    if (address.isNotEmpty) {
+      parts.add('Endereço $address');
+    }
+    return parts.join('. ');
+  }
+
   Widget _zone(
     BuildContext context,
     String zone,
@@ -1412,14 +1432,27 @@ class _LoadScreenState extends State<LoadScreen>{
               runSpacing: 3,
               children: [
                 for (final p in visiblePackages)
-                  InputChip(
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
+                  Semantics(
+                    key: ValueKey('load-zone-package-${p.id}'),
+                    container: true,
+                    label: _packageChipSemanticsLabel(p),
+                    hint: 'Toque para selecionar ou desmarcar este pacote.',
+                    button: true,
                     selected: multiSelect
                         ? selectedIds.contains(p.id)
                         : selected?.id == p.id,
-                    onSelected: (_) => _togglePackage(p.id),
-                    label: Text('P${p.scanNumber.toString().padLeft(2, '0')}'),
+                    onTap: () => _togglePackage(p.id),
+                    child: ExcludeSemantics(
+                      child: InputChip(
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        selected: multiSelect
+                            ? selectedIds.contains(p.id)
+                            : selected?.id == p.id,
+                        onSelected: (_) => _togglePackage(p.id),
+                        label: Text('P${p.scanNumber.toString().padLeft(2, '0')}'),
+                      ),
+                    ),
                   ),
               ],
             ),
