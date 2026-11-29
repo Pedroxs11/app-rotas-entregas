@@ -57,78 +57,81 @@ void main() {
     'multi-selection count is announced as a live region in car and motorcycle compact layouts',
     (tester) async {
       final semantics = tester.ensureSemantics();
-      addTearDown(semantics.dispose);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      for (final vehicle in [VehicleType.car, VehicleType.motorcycle]) {
-        for (final height in [560.0, 280.0]) {
-          tester.view.physicalSize = Size(320, height);
-          tester.view.devicePixelRatio = 1;
-          SharedPreferences.setMockInitialValues({
-            'load_vehicle_type': vehicle.name,
-          });
+      try {
+        for (final vehicle in [VehicleType.car, VehicleType.motorcycle]) {
+          for (final height in [560.0, 280.0]) {
+            tester.view.physicalSize = Size(320, height);
+            tester.view.devicePixelRatio = 1;
+            SharedPreferences.setMockInitialValues({
+              'load_vehicle_type': vehicle.name,
+            });
 
-          final package = _selectionCountPackage(
-            'selection-count-${vehicle.name}-${height.toInt()}',
-          );
-          final state = AppState(
-            store: _SelectionCountStore([package]),
-          );
-          await state.init();
+            final package = _selectionCountPackage(
+              'selection-count-${vehicle.name}-${height.toInt()}',
+            );
+            final state = AppState(
+              store: _SelectionCountStore([package]),
+            );
+            await state.init();
 
-          await tester.pumpWidget(
-            MaterialApp(home: LoadScreen(state: state)),
-          );
-          await tester.pumpAndSettle();
+            await tester.pumpWidget(
+              MaterialApp(home: LoadScreen(state: state)),
+            );
+            await tester.pumpAndSettle();
 
-          await tester.tap(find.byTooltip('Selecionar vários'));
-          await tester.pumpAndSettle();
+            await tester.tap(find.byTooltip('Selecionar vários'));
+            await tester.pumpAndSettle();
 
-          final countNode = find.byKey(
-            const ValueKey('load-selection-count'),
-          );
-          var data = tester.getSemantics(countNode).getSemanticsData();
-          expect(data.label, '0 pacotes selecionados');
-          expect(data.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
+            final countNode = find.byKey(
+              const ValueKey('load-selection-count'),
+            );
+            var data = tester.getSemantics(countNode).getSemanticsData();
+            expect(data.label, '0 pacotes selecionados');
+            expect(data.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
 
-          final packageNode = find.byKey(
-            ValueKey('load-unassigned-package-${package.id}'),
-          );
-          await tester.scrollUntilVisible(
-            packageNode,
-            160,
-            scrollable: find.byType(Scrollable).first,
-          );
-          await tester.ensureVisible(packageNode);
-          await tester.pumpAndSettle();
+            final packageNode = find.byKey(
+              ValueKey('load-unassigned-package-${package.id}'),
+            );
+            await tester.scrollUntilVisible(
+              packageNode,
+              160,
+              scrollable: find.byType(Scrollable).first,
+            );
+            await tester.ensureVisible(packageNode);
+            await tester.pumpAndSettle();
 
-          // Exercise the semantic tap action directly. On short layouts the
-          // semantics container can be partially covered by the viewport edge,
-          // even after the lazy row has been built; TalkBack activates the
-          // exposed action rather than relying on a pointer hit-test.
-          final packageSemantics = tester.getSemantics(packageNode);
-          final packageData = packageSemantics.getSemanticsData();
-          expect(
-            packageData.hasAction(SemanticsAction.tap),
-            isTrue,
-            reason: 'The package must expose an actionable TalkBack target.',
-          );
-          tester.binding.pipelineOwner.semanticsOwner!.performAction(
-            packageSemantics.id,
-            SemanticsAction.tap,
-          );
-          await tester.pumpAndSettle();
+            // Exercise the semantic tap action directly. On short layouts the
+            // semantics container can be partially covered by the viewport edge,
+            // even after the lazy row has been built; TalkBack activates the
+            // exposed action rather than relying on a pointer hit-test.
+            final packageSemantics = tester.getSemantics(packageNode);
+            final packageData = packageSemantics.getSemanticsData();
+            expect(
+              packageData.hasAction(SemanticsAction.tap),
+              isTrue,
+              reason: 'The package must expose an actionable TalkBack target.',
+            );
+            tester.binding.pipelineOwner.semanticsOwner!.performAction(
+              packageSemantics.id,
+              SemanticsAction.tap,
+            );
+            await tester.pumpAndSettle();
 
-          data = tester.getSemantics(countNode).getSemanticsData();
-          expect(data.label, '1 pacote selecionado');
-          expect(data.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
-          expect(tester.takeException(), isNull);
+            data = tester.getSemantics(countNode).getSemanticsData();
+            expect(data.label, '1 pacote selecionado');
+            expect(data.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
+            expect(tester.takeException(), isNull);
 
-          await tester.pumpWidget(const SizedBox.shrink());
-          await tester.pumpAndSettle();
-          state.dispose();
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pumpAndSettle();
+            state.dispose();
+          }
         }
+      } finally {
+        semantics.dispose();
       }
     },
   );
