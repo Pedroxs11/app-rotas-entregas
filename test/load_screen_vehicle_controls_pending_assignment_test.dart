@@ -104,14 +104,28 @@ void main() {
           final packageRow = find.byKey(
             ValueKey('load-unassigned-package-$packageId'),
           );
-          await tester.ensureVisible(packageRow);
+          // Compartment cards are rendered before the lazy unassigned-package
+          // sliver. Scroll the CustomScrollView until the keyed row is built;
+          // ensureVisible alone cannot find a child that has not been built yet.
+          await tester.scrollUntilVisible(
+            packageRow,
+            360,
+            scrollable: find.byType(Scrollable).last,
+          );
           await tester.tap(packageRow);
           await tester.pump();
 
           final compartment = find.byKey(
             ValueKey('load-zone-assignment-${scenario.zone}'),
           );
-          await tester.ensureVisible(compartment);
+          // The target compartment may also be outside the sliver cache after
+          // scrolling down to the package list, so locate it with the same
+          // lazy-list-aware scrolling helper.
+          await tester.scrollUntilVisible(
+            compartment,
+            360,
+            scrollable: find.byType(Scrollable).last,
+          );
           await tester.pumpAndSettle();
           await tester.tap(compartment);
           await tester.pump();
