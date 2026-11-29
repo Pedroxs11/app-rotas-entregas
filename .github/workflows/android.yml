@@ -163,6 +163,27 @@ jobs:
           set -e
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | tail -1)/aapt" dump badging build/app/outputs/flutter-apk/app-debug.apk | grep -m1 "package: name='com.pedro.rotasentregas.debug'"
 
+      # Keep release-mode package validation independent from R8. The
+      # text-recognition plugin references optional ML Kit language classes
+      # that are not included because this app uses the Latin recognizer.
+      # The same setting is used for the eventual Play release until those
+      # optional artifacts are deliberately added.
+      - name: Configure release validation without R8
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          if 'isMinifyEnabled = false' not in s:
+              s = s.replace(
+                  'buildTypes {',
+                  'buildTypes {' + chr(10) + '    release {' + chr(10) + '        isMinifyEnabled = false' + chr(10) + '        isShrinkResources = false' + chr(10) + '    }',
+                  1,
+              )
+          p.write_text(s)
+          PY
+
       # Build with CI's temporary debug signing only to verify that the
       # debug-only suffix never leaks into the Play application identity.
       - name: Build release identity validation APK
@@ -224,14 +245,6 @@ jobs:
               'signingConfig = signingConfigs.getByName("release")',
               1,
           )
-          # Internal-test build: keep the release artifact reliable while ML Kit
-          # optional language classes are not packaged by the text-recognition plugin.
-          if 'isMinifyEnabled = false' not in s:
-              s = s.replace(
-                  'buildTypes {',
-                  'buildTypes {' + chr(10) + '    release {' + chr(10) + '        isMinifyEnabled = false' + chr(10) + '        isShrinkResources = false' + chr(10) + '    }',
-                  1,
-              )
           p.write_text(s)
           PY
 
