@@ -1666,7 +1666,7 @@ void main(){
       // A second finger can reach the toolbar while the first finger keeps
       // dragging. Disabling multi-select must stop the timer immediately.
       await tester.tapAt(
-        tester.getCenter(find.byTooltip('Selecionar vários')),
+        tester.getCenter(find.byTooltip('Cancelar seleção múltipla')),
         pointer: 2,
       );
       await tester.pump();
