@@ -81,6 +81,15 @@ void main() {
           final packageNode = find.byKey(
             ValueKey('load-unassigned-package-${package.id}'),
           );
+
+          // The unassigned rows live in a lazy SliverList below the vehicle
+          // diagram. Scroll until the row is built before asking Flutter to
+          // reveal it; ensureVisible cannot locate an off-screen lazy child.
+          await tester.scrollUntilVisible(
+            packageNode,
+            300,
+            scrollable: find.byType(Scrollable).first,
+          );
           await tester.ensureVisible(packageNode);
           await tester.pumpAndSettle();
 
