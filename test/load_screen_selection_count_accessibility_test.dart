@@ -35,7 +35,7 @@ class _SelectionCountStore implements PackageStore {
 DeliveryPackage _selectionCountPackage(String id, int scanNumber) => DeliveryPackage(
       id: id,
       scanNumber: scanNumber,
-      trackingCode: 'BR123456789',
+      trackingCode: 'BR123456789$scanNumber',
       recipient: 'Ana Souza',
       address: AddressData(
         raw: 'Rua das Flores, 123, Centro, São Paulo, SP',
