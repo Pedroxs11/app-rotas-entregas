@@ -1338,6 +1338,11 @@ class _LoadScreenState extends State<LoadScreen>{
     final showMoreSemanticLabel = nextBatch == 1
         ? 'Mostrar o próximo pacote em $shortName'
         : 'Mostrar os próximos $nextBatch pacotes em $shortName';
+    final paginationStatusLabel = remainingPackages > 0
+        ? 'Exibindo ${visiblePackages.length} de ${packages.length} pacotes em $shortName. $remainingPackages restantes.'
+        : 'Exibindo ${visiblePackages.length} de ${packages.length} pacotes em $shortName. Todos os pacotes deste compartimento estão visíveis.';
+    final paginationStatusText =
+        remainingPackages > 0 ? '$remainingPackages restantes' : 'Todos exibidos';
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       constraints: BoxConstraints(minHeight: wide ? 78 : 126),
@@ -1508,23 +1513,21 @@ class _LoadScreenState extends State<LoadScreen>{
                         ),
                       ),
                     ),
-                  if (remainingPackages > 0)
-                    Semantics(
-                      key: ValueKey('load-zone-pagination-status-$zone'),
-                      container: true,
-                      label:
-                          'Exibindo ${visiblePackages.length} de ${packages.length} pacotes em $shortName. $remainingPackages restantes.',
-                      liveRegion: true,
-                      child: ExcludeSemantics(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Text(
-                            '$remainingPackages restantes',
-                            style: Theme.of(context).textTheme.labelSmall,
-                          ),
+                  Semantics(
+                    key: ValueKey('load-zone-pagination-status-$zone'),
+                    container: true,
+                    label: paginationStatusLabel,
+                    liveRegion: true,
+                    child: ExcludeSemantics(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(
+                          paginationStatusText,
+                          style: Theme.of(context).textTheme.labelSmall,
                         ),
                       ),
                     ),
+                  ),
                 ],
               ),
           ],

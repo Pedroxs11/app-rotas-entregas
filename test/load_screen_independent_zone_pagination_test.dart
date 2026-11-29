@@ -117,7 +117,10 @@ void main() {
 
         Finder moreButton(String label) => find.descendant(
               of: compartment(label),
-              matching: find.text('Ver mais 24'),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is Text && (widget.data?.startsWith('Ver mais') ?? false),
+              ),
             );
 
         Finder lessButton(String label) => find.descendant(
@@ -194,7 +197,53 @@ void main() {
           reason: 'Each compartment must announce its own pagination progress.',
         );
 
-        // Collapsing the first compartment must leave the second expanded.
+        // Reaching the final page must announce completion, not remove the
+        // live region before a screen reader can hear the updated count.
+        final firstFinalPage = moreButton(scenario.labels[0]);
+        expectAccessibleTapTarget(firstFinalPage);
+        await _ensureVisible(tester, firstFinalPage);
+        await tester.tap(firstFinalPage);
+        await tester.pumpAndSettle();
+
+        expect(chips(scenario.labels[0]), findsNWidgets(40));
+        expect(chips(scenario.labels[1]), findsNWidgets(32));
+        final firstCompleteStatus = tester.getSemantics(
+          find.byKey(
+            ValueKey('load-zone-pagination-status-${scenario.zones[0]}'),
+          ),
+        ).getSemanticsData();
+        expect(
+          firstCompleteStatus.label,
+          'Exibindo 40 de 40 pacotes em ${scenario.labels[0]}. Todos os pacotes deste compartimento estão visíveis.',
+        );
+        expect(
+          firstCompleteStatus.hasFlag(SemanticsFlag.isLiveRegion),
+          isTrue,
+        );
+
+        final secondFinalPage = moreButton(scenario.labels[1]);
+        expectAccessibleTapTarget(secondFinalPage);
+        await _ensureVisible(tester, secondFinalPage);
+        await tester.tap(secondFinalPage);
+        await tester.pumpAndSettle();
+
+        expect(chips(scenario.labels[0]), findsNWidgets(40));
+        expect(chips(scenario.labels[1]), findsNWidgets(40));
+        final secondCompleteStatus = tester.getSemantics(
+          find.byKey(
+            ValueKey('load-zone-pagination-status-${scenario.zones[1]}'),
+          ),
+        ).getSemanticsData();
+        expect(
+          secondCompleteStatus.label,
+          'Exibindo 40 de 40 pacotes em ${scenario.labels[1]}. Todos os pacotes deste compartimento estão visíveis.',
+        );
+        expect(
+          secondCompleteStatus.hasFlag(SemanticsFlag.isLiveRegion),
+          isTrue,
+        );
+
+        // Collapsing the first compartment must leave the second fully expanded.
         final firstLess = lessButton(scenario.labels[0]);
         expectAccessibleTapTarget(firstLess);
         await _ensureVisible(tester, firstLess);
@@ -202,7 +251,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(chips(scenario.labels[0]), findsNWidgets(8));
-        expect(chips(scenario.labels[1]), findsNWidgets(32));
+        expect(chips(scenario.labels[1]), findsNWidgets(40));
 
         final collapsedFirstPaginationStatus = tester.getSemantics(
           find.byKey(
