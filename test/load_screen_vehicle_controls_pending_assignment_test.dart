@@ -42,6 +42,30 @@ class _PendingAssignmentStore implements PackageStore {
   }
 }
 
+Future<void> _scrollToBuiltPackage(
+  WidgetTester tester,
+  Finder packageRow,
+) async {
+  final viewport = find.byType(CustomScrollView);
+  var attempts = 0;
+
+  // The unassigned packages live in a lazy SliverList. Build the row by
+  // scrolling the organizer viewport before asking ensureVisible to position it.
+  while (packageRow.evaluate().isEmpty && attempts < 20) {
+    await tester.drag(viewport, const Offset(0, -320));
+    await tester.pumpAndSettle();
+    attempts++;
+  }
+
+  expect(
+    packageRow,
+    findsOneWidget,
+    reason: 'The package row should be built after scrolling the organizer list.',
+  );
+  await tester.ensureVisible(packageRow);
+  await tester.pumpAndSettle();
+}
+
 DeliveryPackage _package(VehicleType vehicle) => DeliveryPackage(
       id: 'pending-assignment-${vehicle.name}',
       scanNumber: 1,
@@ -104,28 +128,16 @@ void main() {
           final packageRow = find.byKey(
             ValueKey('load-unassigned-package-$packageId'),
           );
-          // Compartment cards are rendered before the lazy unassigned-package
-          // sliver. Scroll the CustomScrollView until the keyed row is built;
-          // ensureVisible alone cannot find a child that has not been built yet.
-          await tester.scrollUntilVisible(
-            packageRow,
-            360,
-            scrollable: find.byType(Scrollable).last,
-          );
+          await _scrollToBuiltPackage(tester, packageRow);
           await tester.tap(packageRow);
           await tester.pump();
 
           final compartment = find.byKey(
             ValueKey('load-zone-assignment-${scenario.zone}'),
           );
-          // The target compartment may also be outside the sliver cache after
-          // scrolling down to the package list, so locate it with the same
-          // lazy-list-aware scrolling helper.
-          await tester.scrollUntilVisible(
-            compartment,
-            360,
-            scrollable: find.byType(Scrollable).last,
-          );
+          // The compartment diagram belongs to the first non-lazy sliver, so
+          // ensureVisible can return to it after the package row is selected.
+          await tester.ensureVisible(compartment);
           await tester.pumpAndSettle();
           await tester.tap(compartment);
           await tester.pump();
