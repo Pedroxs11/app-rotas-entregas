@@ -261,10 +261,18 @@ void main() {
             final packageNode = find.byKey(
               ValueKey('load-unassigned-package-$id'),
             );
+            await tester.scrollUntilVisible(
+              packageNode,
+              160,
+              scrollable: find.byType(Scrollable).first,
+            );
             await tester.ensureVisible(packageNode);
             await tester.pumpAndSettle();
             final node = tester.getSemantics(packageNode);
-            expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+            expect(
+              node.getSemanticsData().hasAction(SemanticsAction.tap),
+              isTrue,
+            );
             tester.binding.pipelineOwner.semanticsOwner!.performAction(
               node.id,
               SemanticsAction.tap,
@@ -308,7 +316,9 @@ void main() {
           );
 
           await activatePackage(packages[0].id);
-          final emptyCountData = tester.getSemantics(countNode).getSemanticsData();
+          final emptyCountData = tester
+              .getSemantics(countNode)
+              .getSemanticsData();
           expect(emptyCountData.label, '0 pacotes selecionados');
           expect(emptyCountData.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
 
