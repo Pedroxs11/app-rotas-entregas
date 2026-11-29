@@ -86,6 +86,13 @@ void main() {
             );
             await tester.pumpAndSettle();
 
+            final mainScrollView = find.byType(CustomScrollView);
+            expect(mainScrollView, findsOneWidget);
+            final mainScrollable = find.descendant(
+              of: mainScrollView,
+              matching: find.byType(Scrollable),
+            ).first;
+
             await tester.tap(find.byTooltip('Selecionar vários'));
             await tester.pumpAndSettle();
 
@@ -102,7 +109,7 @@ void main() {
             await tester.scrollUntilVisible(
               packageNode,
               160,
-              scrollable: find.byType(Scrollable).first,
+              scrollable: mainScrollable,
             );
             await tester.ensureVisible(packageNode);
             await tester.pumpAndSettle();
@@ -134,7 +141,7 @@ void main() {
             await tester.scrollUntilVisible(
               secondPackageNode,
               160,
-              scrollable: find.byType(Scrollable).first,
+              scrollable: mainScrollable,
             );
             await tester.ensureVisible(secondPackageNode);
             await tester.pumpAndSettle();
