@@ -70,7 +70,6 @@ void main() {
     'assigned package chips announce recipient, tracking and address for car and motorcycle',
     (tester) async {
       final semantics = tester.ensureSemantics();
-      addTearDown(semantics.dispose);
 
       tester.view.physicalSize = const Size(400, 1000);
       tester.view.devicePixelRatio = 1;
@@ -126,6 +125,8 @@ void main() {
         await tester.pumpAndSettle();
         state.dispose();
       }
+      // Dispose before the test binding verifies semantics handles.
+      semantics.dispose();
     },
   );
 }
