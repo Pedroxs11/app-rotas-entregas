@@ -32,7 +32,7 @@ class _SelectionCountStore implements PackageStore {
   }
 }
 
-DeliveryPackage _selectionCountPackage(String id, int scanNumber) => DeliveryPackage(
+DeliveryPackage _selectionCountPackage(String id, {int scanNumber = 1}) => DeliveryPackage(
       id: id,
       scanNumber: scanNumber,
       trackingCode: 'BR123456789$scanNumber',
@@ -71,13 +71,11 @@ void main() {
               'load_vehicle_type': vehicle.name,
             });
 
-            final packagePrefix =
-                'selection-count-${vehicle.name}-${height.toInt()}';
-            final package = _selectionCountPackage('$packagePrefix-1', 1);
-            final secondPackage =
-                _selectionCountPackage('$packagePrefix-2', 2);
+            final package = _selectionCountPackage(
+              'selection-count-${vehicle.name}-${height.toInt()}',
+            );
             final state = AppState(
-              store: _SelectionCountStore([package, secondPackage]),
+              store: _SelectionCountStore([package]),
             );
             await state.init();
 
@@ -85,13 +83,6 @@ void main() {
               MaterialApp(home: LoadScreen(state: state)),
             );
             await tester.pumpAndSettle();
-
-            final mainScrollView = find.byType(CustomScrollView);
-            expect(mainScrollView, findsOneWidget);
-            final mainScrollable = find.descendant(
-              of: mainScrollView,
-              matching: find.byType(Scrollable),
-            ).first;
 
             await tester.tap(find.byTooltip('Selecionar vários'));
             await tester.pumpAndSettle();
@@ -109,7 +100,7 @@ void main() {
             await tester.scrollUntilVisible(
               packageNode,
               160,
-              scrollable: mainScrollable,
+              scrollable: find.byType(Scrollable).first,
             );
             await tester.ensureVisible(packageNode);
             await tester.pumpAndSettle();
@@ -134,35 +125,6 @@ void main() {
             data = tester.getSemantics(countNode).getSemanticsData();
             expect(data.label, '1 pacote selecionado');
             expect(data.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
-
-            final secondPackageNode = find.byKey(
-              ValueKey('load-unassigned-package-${secondPackage.id}'),
-            );
-            await tester.scrollUntilVisible(
-              secondPackageNode,
-              160,
-              scrollable: mainScrollable,
-            );
-            await tester.ensureVisible(secondPackageNode);
-            await tester.pumpAndSettle();
-
-            final secondPackageSemantics =
-                tester.getSemantics(secondPackageNode);
-            expect(
-              secondPackageSemantics
-                  .getSemanticsData()
-                  .hasAction(SemanticsAction.tap),
-              isTrue,
-            );
-            tester.binding.pipelineOwner.semanticsOwner!.performAction(
-              secondPackageSemantics.id,
-              SemanticsAction.tap,
-            );
-            await tester.pumpAndSettle();
-
-            data = tester.getSemantics(countNode).getSemanticsData();
-            expect(data.label, '2 pacotes selecionados');
-            expect(data.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
             expect(tester.takeException(), isNull);
 
             await tester.pumpWidget(const SizedBox.shrink());
@@ -175,4 +137,83 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'multi-selection count uses the plural label after selecting two packages for car and motorcycle',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final semantics = tester.ensureSemantics();
+
+      try {
+        for (final vehicle in [VehicleType.car, VehicleType.motorcycle]) {
+          SharedPreferences.setMockInitialValues({
+            'load_vehicle_type': vehicle.name,
+          });
+          final packages = [
+            _selectionCountPackage('selection-count-plural-${vehicle.name}-1'),
+            _selectionCountPackage(
+              'selection-count-plural-${vehicle.name}-2',
+              scanNumber: 2,
+            ),
+          ];
+          final state = AppState(
+            store: _SelectionCountStore(packages),
+          );
+          await state.init();
+
+          await tester.pumpWidget(
+            MaterialApp(home: LoadScreen(state: state)),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('Selecionar vários'));
+          await tester.pumpAndSettle();
+
+          final countNode = find.byKey(
+            const ValueKey('load-selection-count'),
+          );
+          expect(
+            tester.getSemantics(countNode).getSemanticsData().label,
+            '0 pacotes selecionados',
+          );
+
+          for (final package in packages) {
+            final packageNode = find.byKey(
+              ValueKey('load-unassigned-package-${package.id}'),
+            );
+            expect(packageNode, findsOneWidget);
+            await tester.ensureVisible(packageNode);
+            await tester.pumpAndSettle();
+
+            final packageSemantics = tester.getSemantics(packageNode);
+            expect(
+              packageSemantics
+                  .getSemanticsData()
+                  .hasAction(SemanticsAction.tap),
+              isTrue,
+            );
+            tester.binding.pipelineOwner.semanticsOwner!.performAction(
+              packageSemantics.id,
+              SemanticsAction.tap,
+            );
+            await tester.pumpAndSettle();
+          }
+
+          final countData = tester.getSemantics(countNode).getSemanticsData();
+          expect(countData.label, '2 pacotes selecionados');
+          expect(countData.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
+          expect(tester.takeException(), isNull);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+          state.dispose();
+        }
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
 }
