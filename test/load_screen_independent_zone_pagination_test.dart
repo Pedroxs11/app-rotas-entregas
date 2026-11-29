@@ -179,6 +179,21 @@ void main() {
         expect(chips(scenario.labels[0]), findsNWidgets(32));
         expect(chips(scenario.labels[1]), findsNWidgets(32));
 
+        final secondPaginationStatus = tester.getSemantics(
+          find.byKey(
+            ValueKey('load-zone-pagination-status-${scenario.zones[1]}'),
+          ),
+        ).getSemanticsData();
+        expect(
+          secondPaginationStatus.label,
+          'Exibindo 32 de 40 pacotes em ${scenario.labels[1]}. 8 restantes.',
+        );
+        expect(
+          secondPaginationStatus.hasFlag(SemanticsFlag.isLiveRegion),
+          isTrue,
+          reason: 'Each compartment must announce its own pagination progress.',
+        );
+
         // Collapsing the first compartment must leave the second expanded.
         final firstLess = lessButton(scenario.labels[0]);
         expectAccessibleTapTarget(firstLess);
@@ -188,6 +203,22 @@ void main() {
 
         expect(chips(scenario.labels[0]), findsNWidgets(8));
         expect(chips(scenario.labels[1]), findsNWidgets(32));
+
+        final collapsedFirstPaginationStatus = tester.getSemantics(
+          find.byKey(
+            ValueKey('load-zone-pagination-status-${scenario.zones[0]}'),
+          ),
+        ).getSemanticsData();
+        expect(
+          collapsedFirstPaginationStatus.label,
+          'Exibindo 8 de 40 pacotes em ${scenario.labels[0]}. 32 restantes.',
+        );
+        expect(
+          collapsedFirstPaginationStatus.hasFlag(SemanticsFlag.isLiveRegion),
+          isTrue,
+          reason: 'Collapsing a compartment must announce its updated count.',
+        );
+
         expect(state.packages, hasLength(80));
         expect(
           state.packages.where(
