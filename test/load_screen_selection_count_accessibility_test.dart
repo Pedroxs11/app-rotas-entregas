@@ -32,7 +32,11 @@ class _SelectionCountStore implements PackageStore {
   }
 }
 
-DeliveryPackage _selectionCountPackage(String id, {int scanNumber = 1}) => DeliveryPackage(
+DeliveryPackage _selectionCountPackage(
+  String id, {
+  int scanNumber = 1,
+}) =>
+    DeliveryPackage(
       id: id,
       scanNumber: scanNumber,
       trackingCode: 'BR123456789$scanNumber',
@@ -215,5 +219,4 @@ void main() {
       }
     },
   );
-
 }
