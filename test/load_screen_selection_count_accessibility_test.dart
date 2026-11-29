@@ -100,7 +100,24 @@ void main() {
             160,
             scrollable: find.byType(Scrollable).first,
           );
-          await tester.tap(packageNode);
+          await tester.ensureVisible(packageNode);
+          await tester.pumpAndSettle();
+
+          // Exercise the semantic tap action directly. On short layouts the
+          // semantics container can be partially covered by the viewport edge,
+          // even after the lazy row has been built; TalkBack activates the
+          // exposed action rather than relying on a pointer hit-test.
+          final packageSemantics = tester.getSemantics(packageNode);
+          final packageData = packageSemantics.getSemanticsData();
+          expect(
+            packageData.hasAction(SemanticsAction.tap),
+            isTrue,
+            reason: 'The package must expose an actionable TalkBack target.',
+          );
+          tester.binding.pipelineOwner.semanticsOwner!.performAction(
+            packageSemantics.id,
+            SemanticsAction.tap,
+          );
           await tester.pumpAndSettle();
 
           data = tester.getSemantics(countNode).getSemanticsData();
