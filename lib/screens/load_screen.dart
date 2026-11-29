@@ -1270,7 +1270,7 @@ class _LoadScreenState extends State<LoadScreen>{
     _=>zone.toUpperCase(),
   };
 
-  String _packageChipSemanticsLabel(DeliveryPackage package) {
+  String _packageSemanticsLabel(DeliveryPackage package) {
     final parts = <String>[package.label];
     final recipient = package.recipient?.trim();
     if (recipient != null && recipient.isNotEmpty) {
@@ -1448,7 +1448,7 @@ class _LoadScreenState extends State<LoadScreen>{
                   Semantics(
                     key: ValueKey('load-zone-package-${p.id}'),
                     container: true,
-                    label: _packageChipSemanticsLabel(p),
+                    label: _packageSemanticsLabel(p),
                     hint: 'Toque para selecionar ou desmarcar este pacote.',
                     button: true,
                     selected: multiSelect
@@ -1549,48 +1549,67 @@ class _LoadScreenState extends State<LoadScreen>{
     final address = p.address.formatted.isEmpty ? p.address.raw : p.address.formatted;
     final cs = Theme.of(context).colorScheme;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onLongPressStart: multiSelect
-          ? (details) => _selectionPointerDown(details.globalPosition, p.id)
-          : null,
-      // Pointer movement is handled once by the ancestor Listener so long
-      // drags do not run the same hit-test twice for every movement event.
-      child: _TrackedPackageTile(
-        packageId: p.id,
-        onChanged: _registerTileBox,
-        child: Card(
-          margin: const EdgeInsets.only(bottom: 6),
-        color: selected ? cs.inverseSurface : null,
-        child: ListTile(
-          selected: selected,
-          selectedColor: selected ? cs.onInverseSurface : null,
-          leading: CircleAvatar(
-            radius: 24,
-            backgroundColor: selected ? cs.onInverseSurface : cs.primaryContainer,
-            foregroundColor: selected ? cs.inverseSurface : null,
-            child: Text(
-              p.scanNumber.toString().padLeft(2, '0'),
-              style: const TextStyle(fontWeight: FontWeight.w900),
+    return Semantics(
+      key: ValueKey('load-unassigned-package-${p.id}'),
+      container: true,
+      label: _packageSemanticsLabel(p),
+      hint: multiSelect
+          ? 'Toque para marcar ou desmarcar este pacote. Mantenha pressionado e arraste para selecionar vários.'
+          : 'Toque para selecionar este pacote e depois escolha um compartimento.',
+      button: true,
+      selected: selected,
+      onTap: () => _togglePackage(p.id),
+      child: ExcludeSemantics(
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onLongPressStart: multiSelect
+              ? (details) => _selectionPointerDown(details.globalPosition, p.id)
+              : null,
+          // Pointer movement is handled once by the ancestor Listener so long
+          // drags do not run the same hit-test twice for every movement event.
+          child: _TrackedPackageTile(
+            packageId: p.id,
+            onChanged: _registerTileBox,
+            child: Card(
+              margin: const EdgeInsets.only(bottom: 6),
+              color: selected ? cs.inverseSurface : null,
+              child: ListTile(
+                selected: selected,
+                selectedColor: selected ? cs.onInverseSurface : null,
+                leading: CircleAvatar(
+                  radius: 24,
+                  backgroundColor:
+                      selected ? cs.onInverseSurface : cs.primaryContainer,
+                  foregroundColor: selected ? cs.inverseSurface : null,
+                  child: Text(
+                    p.scanNumber.toString().padLeft(2, '0'),
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                ),
+                title: Text(
+                  p.label,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  _isMoto
+                      ? (_hasActiveZone(p)
+                          ? '$zone\\n$address'
+                          : 'Sem posição na moto\\n$address')
+                      : (_hasActiveZone(p)
+                          ? '$zone\\n$address'
+                          : 'Sem posição no carro\\n$address'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: _isMoto
+                    ? null
+                    : (_hasActiveZone(p)
+                        ? const Chip(label: Text('OK'))
+                        : const Chip(label: Text('Falta'))),
+                onTap: () => _togglePackage(p.id),
+              ),
             ),
           ),
-          title: Text(p.label, style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text(
-            _isMoto
-                ? (_hasActiveZone(p)
-                    ? '$zone\n$address'
-                    : 'Sem posição na moto\n$address')
-                : (_hasActiveZone(p)
-                    ? '$zone\n$address'
-                    : 'Sem posição no carro\n$address'),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: _isMoto
-              ? null
-              : (_hasActiveZone(p) ? const Chip(label: Text('OK')) : const Chip(label: Text('Falta'))),
-          onTap: () => _togglePackage(p.id),
-        ),
         ),
       ),
     );
