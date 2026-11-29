@@ -252,6 +252,7 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.byTooltip('Selecionar vários'));
           await tester.pumpAndSettle();
+          expect(find.byTooltip('Cancelar seleção múltipla'), findsOneWidget);
 
           final countNode = find.byKey(
             const ValueKey('load-selection-count'),
@@ -324,12 +325,14 @@ void main() {
 
           // Leaving multi-select removes the live region; entering again starts
           // from zero and must not announce a stale selection.
-          await tester.tap(find.byTooltip('Selecionar vários'));
+          await tester.tap(find.byTooltip('Cancelar seleção múltipla'));
           await tester.pumpAndSettle();
+          expect(find.byTooltip('Selecionar vários'), findsOneWidget);
           expect(countNode, findsNothing);
 
           await tester.tap(find.byTooltip('Selecionar vários'));
           await tester.pumpAndSettle();
+          expect(find.byTooltip('Cancelar seleção múltipla'), findsOneWidget);
           expect(
             tester.getSemantics(countNode).getSemanticsData().label,
             '0 pacotes selecionados',
