@@ -32,9 +32,9 @@ class _SelectionCountStore implements PackageStore {
   }
 }
 
-DeliveryPackage _selectionCountPackage(String id) => DeliveryPackage(
+DeliveryPackage _selectionCountPackage(String id, int scanNumber) => DeliveryPackage(
       id: id,
-      scanNumber: 1,
+      scanNumber: scanNumber,
       trackingCode: 'BR123456789',
       recipient: 'Ana Souza',
       address: AddressData(
@@ -47,7 +47,9 @@ DeliveryPackage _selectionCountPackage(String id) => DeliveryPackage(
         confidence: 1,
         validation: ValidationStatus.confirmed,
       ),
-      scannedAt: DateTime.utc(2026, 11, 29, 10),
+      scannedAt: DateTime.utc(2026, 11, 29, 10).add(
+        Duration(minutes: scanNumber),
+      ),
     );
 
 void main() {
@@ -69,11 +71,13 @@ void main() {
               'load_vehicle_type': vehicle.name,
             });
 
-            final package = _selectionCountPackage(
-              'selection-count-${vehicle.name}-${height.toInt()}',
-            );
+            final packagePrefix =
+                'selection-count-${vehicle.name}-${height.toInt()}';
+            final package = _selectionCountPackage('$packagePrefix-1', 1);
+            final secondPackage =
+                _selectionCountPackage('$packagePrefix-2', 2);
             final state = AppState(
-              store: _SelectionCountStore([package]),
+              store: _SelectionCountStore([package, secondPackage]),
             );
             await state.init();
 
@@ -122,6 +126,35 @@ void main() {
 
             data = tester.getSemantics(countNode).getSemanticsData();
             expect(data.label, '1 pacote selecionado');
+            expect(data.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
+
+            final secondPackageNode = find.byKey(
+              ValueKey('load-unassigned-package-${secondPackage.id}'),
+            );
+            await tester.scrollUntilVisible(
+              secondPackageNode,
+              160,
+              scrollable: find.byType(Scrollable).first,
+            );
+            await tester.ensureVisible(secondPackageNode);
+            await tester.pumpAndSettle();
+
+            final secondPackageSemantics =
+                tester.getSemantics(secondPackageNode);
+            expect(
+              secondPackageSemantics
+                  .getSemanticsData()
+                  .hasAction(SemanticsAction.tap),
+              isTrue,
+            );
+            tester.binding.pipelineOwner.semanticsOwner!.performAction(
+              secondPackageSemantics.id,
+              SemanticsAction.tap,
+            );
+            await tester.pumpAndSettle();
+
+            data = tester.getSemantics(countNode).getSemanticsData();
+            expect(data.label, '2 pacotes selecionados');
             expect(data.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
             expect(tester.takeException(), isNull);
 
