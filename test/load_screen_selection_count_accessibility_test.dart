@@ -219,4 +219,121 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'multi-selection count decreases on deselection and resets when selection mode is toggled for car and motorcycle',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final semantics = tester.ensureSemantics();
+
+      try {
+        for (final vehicle in VehicleType.values) {
+          SharedPreferences.setMockInitialValues({
+            'load_vehicle_type': vehicle.name,
+          });
+          final packages = [
+            _selectionCountPackage('selection-count-reset-${vehicle.name}-1'),
+            _selectionCountPackage(
+              'selection-count-reset-${vehicle.name}-2',
+              scanNumber: 2,
+            ),
+          ];
+          final state = AppState(
+            store: _SelectionCountStore(packages),
+          );
+          await state.init();
+
+          await tester.pumpWidget(
+            MaterialApp(home: LoadScreen(state: state)),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('Selecionar vários'));
+          await tester.pumpAndSettle();
+
+          final countNode = find.byKey(
+            const ValueKey('load-selection-count'),
+          );
+
+          Future<void> activatePackage(String id) async {
+            final packageNode = find.byKey(
+              ValueKey('load-unassigned-package-$id'),
+            );
+            await tester.ensureVisible(packageNode);
+            await tester.pumpAndSettle();
+            final node = tester.getSemantics(packageNode);
+            expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+            tester.binding.pipelineOwner.semanticsOwner!.performAction(
+              node.id,
+              SemanticsAction.tap,
+            );
+            await tester.pumpAndSettle();
+          }
+
+          expect(
+            tester.getSemantics(countNode).getSemanticsData().label,
+            '0 pacotes selecionados',
+          );
+
+          await activatePackage(packages[0].id);
+          expect(
+            tester.getSemantics(countNode).getSemanticsData().label,
+            '1 pacote selecionado',
+          );
+
+          await activatePackage(packages[1].id);
+          expect(
+            tester.getSemantics(countNode).getSemanticsData().label,
+            '2 pacotes selecionados',
+          );
+
+          // Deselecting one package must decrement the live count immediately.
+          await activatePackage(packages[1].id);
+          expect(
+            tester.getSemantics(countNode).getSemanticsData().label,
+            '1 pacote selecionado',
+          );
+          expect(
+            tester
+                .getSemantics(
+                  find.byKey(
+                    ValueKey('load-unassigned-package-${packages[1].id}'),
+                  ),
+                )
+                .getSemanticsData()
+                .hasFlag(SemanticsFlag.isSelected),
+            isFalse,
+          );
+
+          await activatePackage(packages[0].id);
+          final emptyCountData = tester.getSemantics(countNode).getSemanticsData();
+          expect(emptyCountData.label, '0 pacotes selecionados');
+          expect(emptyCountData.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
+
+          // Leaving multi-select removes the live region; entering again starts
+          // from zero and must not announce a stale selection.
+          await tester.tap(find.byTooltip('Selecionar vários'));
+          await tester.pumpAndSettle();
+          expect(countNode, findsNothing);
+
+          await tester.tap(find.byTooltip('Selecionar vários'));
+          await tester.pumpAndSettle();
+          expect(
+            tester.getSemantics(countNode).getSemanticsData().label,
+            '0 pacotes selecionados',
+          );
+          expect(tester.takeException(), isNull);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+          state.dispose();
+        }
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
 }
