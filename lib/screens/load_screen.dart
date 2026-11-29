@@ -1509,11 +1509,20 @@ class _LoadScreenState extends State<LoadScreen>{
                       ),
                     ),
                   if (remainingPackages > 0)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        '$remainingPackages restantes',
-                        style: Theme.of(context).textTheme.labelSmall,
+                    Semantics(
+                      key: ValueKey('load-zone-pagination-status-$zone'),
+                      container: true,
+                      label:
+                          'Exibindo ${visiblePackages.length} de ${packages.length} pacotes em $shortName. $remainingPackages restantes.',
+                      liveRegion: true,
+                      child: ExcludeSemantics(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Text(
+                            '$remainingPackages restantes',
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ),
                       ),
                     ),
                 ],
