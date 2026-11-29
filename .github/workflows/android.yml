@@ -163,6 +163,17 @@ jobs:
           set -e
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | tail -1)/aapt" dump badging build/app/outputs/flutter-apk/app-debug.apk | grep -m1 "package: name='com.pedro.rotasentregas.debug'"
 
+      # Build with CI's temporary debug signing only to verify that the
+      # debug-only suffix never leaks into the Play application identity.
+      - name: Build release identity validation APK
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Verify release APK package id
+        shell: bash
+        run: |
+          set -e
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | tail -1)/aapt" dump badging build/app/outputs/flutter-apk/app-release.apk | grep -m1 "package: name='com.pedro.rotasentregas'"
+
       - name: Build validation AAB
         run: flutter build appbundle --debug
 
