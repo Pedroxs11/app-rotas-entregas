@@ -73,14 +73,12 @@ void main() {
         (
           initial: VehicleType.car,
           zone: 'Frente esquerda',
-          zoneLabel: 'FRENTE E',
           target: VehicleType.motorcycle,
           targetLabel: '🏍️ Moto',
         ),
         (
           initial: VehicleType.motorcycle,
           zone: 'Baú traseiro',
-          zoneLabel: 'BAÚ TRASEIRO',
           target: VehicleType.car,
           targetLabel: '🚗 Carro',
         ),
@@ -102,12 +100,17 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          final packageRow = find.text('Pacote 01');
+          final packageId = 'pending-assignment-${scenario.initial.name}';
+          final packageRow = find.byKey(
+            ValueKey('load-unassigned-package-$packageId'),
+          );
           await tester.ensureVisible(packageRow);
           await tester.tap(packageRow);
           await tester.pump();
 
-          final compartment = find.text(scenario.zoneLabel);
+          final compartment = find.byKey(
+            ValueKey('load-zone-assignment-${scenario.zone}'),
+          );
           await tester.ensureVisible(compartment);
           await tester.pumpAndSettle();
           await tester.tap(compartment);
