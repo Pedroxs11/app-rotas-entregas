@@ -143,7 +143,11 @@ void main() {
           await tester.pump();
 
           expect(store.saveAttempts, 1);
-          expect(state.packages.single.physicalZone, isNull);
+          // AppState applies the assignment optimistically in memory while
+          // the store write is pending, but the durable store must remain
+          // unchanged until the gated save completes.
+          expect(state.packages.single.physicalZone, scenario.zone);
+          expect(store.items.single.physicalZone, isNull);
 
           final vehicleMenu = find.byTooltip('Veículo');
           final configureButton = find.byTooltip('Configurar compartimentos');
