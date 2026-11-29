@@ -67,6 +67,14 @@ jobs:
           s = gradle.read_text()
           s = s.replace('namespace = "com.pedro.app_rotas_entregas"', 'namespace = "com.pedro.rotasentregas"')
           s = s.replace('applicationId = "com.pedro.app_rotas_entregas"', 'applicationId = "com.pedro.rotasentregas"')
+          # Keep the debug build installable alongside the Play/internal-test app.
+          # Release keeps the permanent production application id.
+          if 'applicationIdSuffix = ".debug"' not in s:
+              s = s.replace(
+                  "    buildTypes {",
+                  '    buildTypes {\n        debug {\n            applicationIdSuffix = ".debug"\n        }',
+                  1,
+              )
           gradle.write_text(s)
 
           manifest = Path("android/app/src/main/AndroidManifest.xml")
@@ -153,7 +161,7 @@ jobs:
         shell: bash
         run: |
           set -e
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | tail -1)/aapt" dump badging build/app/outputs/flutter-apk/app-debug.apk | grep -m1 "package: name='com.pedro.rotasentregas'"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | tail -1)/aapt" dump badging build/app/outputs/flutter-apk/app-debug.apk | grep -m1 "package: name='com.pedro.rotasentregas.debug'"
 
       - name: Build validation AAB
         run: flutter build appbundle --debug
