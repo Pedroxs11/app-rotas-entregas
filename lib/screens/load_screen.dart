@@ -1313,7 +1313,10 @@ class _LoadScreenState extends State<LoadScreen>{
         : selectedCount == 1
             ? 'Toque para guardar 1 pacote neste compartimento.'
             : 'Toque para guardar $selectedCount pacotes neste compartimento.';
-    final hasSearch=search.trim().isNotEmpty;
+    final hasSearch = search.trim().isNotEmpty;
+    final searchStatusLabel = hasSearch
+        ? 'Filtro: ${packages.length} de ${allPackages.length} pacotes encontrados.'
+        : null;
     final visibleCount = (_visibleZonePackageCount[zone] ?? _initialZonePackageCount)
         .clamp(0, packages.length)
         .toInt();
@@ -1370,7 +1373,12 @@ class _LoadScreenState extends State<LoadScreen>{
           Semantics(
             key: ValueKey('load-zone-assignment-$zone'),
             container: true,
-            label: 'Compartimento $shortName. $packageCountLabel. $assignmentActionLabel',
+            label: [
+              'Compartimento $shortName',
+              packageCountLabel,
+              if (searchStatusLabel != null) searchStatusLabel,
+              assignmentActionLabel,
+            ].join('. '),
             button: true,
             onTap: () => _assign(zone),
             child: ExcludeSemantics(

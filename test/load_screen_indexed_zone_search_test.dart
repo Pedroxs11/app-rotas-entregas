@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -101,6 +102,8 @@ void main() {
         ),
       ];
 
+      final semantics = tester.ensureSemantics();
+
       for (final scenario in scenarios) {
         SharedPreferences.setMockInitialValues({
           'load_vehicle_type': scenario.vehicle.name,
@@ -165,6 +168,26 @@ void main() {
           findsOneWidget,
         );
 
+        final firstAssignmentSemantics = tester
+            .getSemantics(
+              find.byKey(ValueKey('load-zone-assignment-${scenario.firstZone}')),
+            )
+            .getSemanticsData();
+        final secondAssignmentSemantics = tester
+            .getSemantics(
+              find.byKey(ValueKey('load-zone-assignment-${scenario.secondZone}')),
+            )
+            .getSemanticsData();
+        expect(
+          firstAssignmentSemantics.label,
+          contains('Filtro: 6 de 6 pacotes encontrados.'),
+        );
+        expect(
+          secondAssignmentSemantics.label,
+          contains('Filtro: 0 de 6 pacotes encontrados.'),
+          reason: 'A screen reader must hear when a compartment has no search matches.',
+        );
+
         await tester.enterText(find.byType(TextField), 'beta');
         await tester.pumpAndSettle();
 
@@ -182,6 +205,25 @@ void main() {
           ),
           findsOneWidget,
           reason: 'The second vehicle compartment must show only its own Beta matches.',
+        );
+
+        final betaFirstSemantics = tester
+            .getSemantics(
+              find.byKey(ValueKey('load-zone-assignment-${scenario.firstZone}')),
+            )
+            .getSemanticsData();
+        final betaSecondSemantics = tester
+            .getSemantics(
+              find.byKey(ValueKey('load-zone-assignment-${scenario.secondZone}')),
+            )
+            .getSemanticsData();
+        expect(
+          betaFirstSemantics.label,
+          contains('Filtro: 0 de 6 pacotes encontrados.'),
+        );
+        expect(
+          betaSecondSemantics.label,
+          contains('Filtro: 6 de 6 pacotes encontrados.'),
         );
 
         // Address matching must ignore accents even though the stored city is
@@ -282,6 +324,8 @@ void main() {
         await tester.pumpAndSettle();
         state.dispose();
       }
+
+      semantics.dispose();
     },
   );
 }
