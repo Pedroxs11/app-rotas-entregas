@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -80,6 +81,8 @@ void main() {
         ),
       ];
 
+      final semantics = tester.ensureSemantics();
+
       for (final scenario in scenarios) {
         SharedPreferences.setMockInitialValues({
           'load_vehicle_type': scenario.vehicle.name,
@@ -151,6 +154,21 @@ void main() {
         expect(chips(scenario.labels[0]), findsNWidgets(32));
         expect(chips(scenario.labels[1]), findsNWidgets(8));
 
+        final firstPaginationStatus = tester.getSemantics(
+          find.byKey(
+            ValueKey('load-zone-pagination-status-${scenario.zones[0]}'),
+          ),
+        ).getSemanticsData();
+        expect(
+          firstPaginationStatus.label,
+          'Exibindo 32 de 40 pacotes em ${scenario.labels[0]}. 8 restantes.',
+        );
+        expect(
+          firstPaginationStatus.hasFlag(SemanticsFlag.isLiveRegion),
+          isTrue,
+          reason: 'The updated page count must be announced by screen readers.',
+        );
+
         // The second compartment has an independent page counter.
         final secondMore = moreButton(scenario.labels[1]);
         expectAccessibleTapTarget(secondMore);
@@ -189,6 +207,8 @@ void main() {
         await tester.pumpAndSettle();
         state.dispose();
       }
+
+      semantics.dispose();
     },
   );
 }
