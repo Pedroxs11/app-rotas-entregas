@@ -1593,11 +1593,11 @@ class _LoadScreenState extends State<LoadScreen>{
                 subtitle: Text(
                   _isMoto
                       ? (_hasActiveZone(p)
-                          ? '$zone\\n$address'
-                          : 'Sem posição na moto\\n$address')
+                          ? '$zone\n$address'
+                          : 'Sem posição na moto\n$address')
                       : (_hasActiveZone(p)
-                          ? '$zone\\n$address'
-                          : 'Sem posição no carro\\n$address'),
+                          ? '$zone\n$address'
+                          : 'Sem posição no carro\n$address'),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
