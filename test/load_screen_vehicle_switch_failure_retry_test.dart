@@ -411,6 +411,13 @@ void main() {
           );
           await tester.pumpAndSettle();
 
+          // Keep a search filter active while selecting the package. A failed
+          // vehicle switch must restore the selection without discarding the
+          // driver's current search context.
+          final searchField = find.byType(TextField).first;
+          await tester.enterText(searchField, 'P02');
+          await tester.pumpAndSettle();
+
           final selectedPackage = find.byKey(
             const ValueKey(
               'load-unassigned-package-vehicle-switch-selection-2',
@@ -433,6 +440,11 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(state.vehicleType, scenario.initial);
+          expect(
+            tester.widget<TextField>(searchField).controller!.text,
+            'P02',
+            reason: 'A failed vehicle switch must preserve the active search.',
+          );
           expect(
             tester.widget<Semantics>(selectedPackage).properties.selected,
             isTrue,
