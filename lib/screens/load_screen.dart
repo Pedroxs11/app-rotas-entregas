@@ -144,7 +144,11 @@ class _LoadScreenState extends State<LoadScreen>{
     final codeNumber = compactQuery.startsWith('p')
         ? compactQuery.substring(1)
         : '';
-    final matchesCode = codeNumber == number || codeNumber == paddedNumber;
+    // Drivers may type more leading zeroes than the visual P01 label. Parse
+    // the numeric suffix so P1, P01, and P0001 all identify the same package.
+    final parsedCodeNumber = int.tryParse(codeNumber);
+    final matchesCode = codeNumber.isNotEmpty &&
+        parsedCodeNumber == p.scanNumber;
     final matchesTrackingCode = compactQuery.isNotEmpty &&
         index.compactTrackingCode.contains(compactQuery);
 
