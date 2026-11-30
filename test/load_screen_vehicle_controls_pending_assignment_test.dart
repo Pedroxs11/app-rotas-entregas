@@ -149,8 +149,19 @@ void main() {
           expect(state.packages.single.physicalZone, scenario.zone);
           expect(store.items.single.physicalZone, isNull);
 
-          final vehicleMenu = find.byTooltip('Veículo');
-          final configureButton = find.byTooltip('Configurar compartimentos');
+          // byTooltip finds the RawTooltip wrapper, not the control
+          // itself. Use widget predicates so the enabled/onPressed state is
+          // read from the actual controls.
+          final vehicleMenu = find.byWidgetPredicate(
+            (widget) =>
+                widget is PopupMenuButton<VehicleType> &&
+                widget.tooltip == 'Veículo',
+          );
+          final configureButton = find.byWidgetPredicate(
+            (widget) =>
+                widget is IconButton &&
+                widget.tooltip == 'Configurar compartimentos',
+          );
           expect(
             tester.widget<PopupMenuButton<VehicleType>>(vehicleMenu).enabled,
             isFalse,
