@@ -78,7 +78,11 @@ class _LoadScreenState extends State<LoadScreen>{
       .replaceAll(RegExp(r'[úùûü]'), 'u')
       .replaceAll('ç', 'c')
       .replaceAll('ñ', 'n')
-      .replaceAll(RegExp(r'[ýÿ]'), 'y');
+      .replaceAll(RegExp(r'[ýÿ]'), 'y')
+      // Some Android keyboards emit decomposed accents (base letter +
+      // combining mark). Strip those marks as well so visually identical
+      // names match regardless of the Unicode representation.
+      .replaceAll(RegExp(r'[\u0300-\u036f]'), '');
 
   String _compactNormalizedSearchText(String value) =>
       value.replaceAll(RegExp(r'[^a-z0-9]'), '');
