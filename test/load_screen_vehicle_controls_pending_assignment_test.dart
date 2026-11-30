@@ -16,6 +16,7 @@ class _PendingAssignmentStore implements PackageStore {
   Completer<void>? saveGate;
   int saveAttempts = 0;
   int successfulSaves = 0;
+  bool failNextSave = false;
 
   @override
   Future<void> clear() async {
@@ -37,6 +38,10 @@ class _PendingAssignmentStore implements PackageStore {
     final gate = saveGate;
     saveGate = null;
     if (gate != null) await gate.future;
+    if (failNextSave) {
+      failNextSave = false;
+      throw StateError('Falha simulada ao salvar atribuição.');
+    }
     items = [...value];
     successfulSaves++;
   }
@@ -262,4 +267,86 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'failed single-package assignment keeps selection and can be retried for car and motorcycle',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final scenarios = [
+        (vehicle: VehicleType.car, zone: 'Frente esquerda'),
+        (vehicle: VehicleType.motorcycle, zone: 'Baú traseiro'),
+      ];
+
+      for (final scenario in scenarios) {
+        SharedPreferences.setMockInitialValues({
+          'load_vehicle_type': scenario.vehicle.name,
+        });
+        final store = _PendingAssignmentStore([_package(scenario.vehicle)])
+          ..failNextSave = true;
+        final state = AppState(store: store);
+        await state.init();
+
+        try {
+          await tester.pumpWidget(
+            MaterialApp(home: LoadScreen(state: state)),
+          );
+          await tester.pumpAndSettle();
+
+          final packageId = 'pending-assignment-${scenario.vehicle.name}';
+          final packageRow = find.byKey(
+            ValueKey('load-unassigned-package-$packageId'),
+          );
+          await _scrollToBuiltPackage(tester, packageRow);
+          await tester.tap(packageRow);
+          await tester.pump();
+
+          final compartment = find.byKey(
+            ValueKey('load-zone-assignment-${scenario.zone}'),
+          );
+          await tester.ensureVisible(compartment);
+          await tester.pumpAndSettle();
+          await tester.tap(compartment);
+          await tester.pumpAndSettle();
+
+          expect(store.saveAttempts, 1);
+          expect(store.successfulSaves, 0);
+          expect(state.packages.single.physicalZone, isNull);
+          expect(store.items.single.physicalZone, isNull);
+          expect(
+            find.textContaining('Falha simulada ao salvar atribuição.'),
+            findsOneWidget,
+          );
+          expect(
+            find.byWidgetPredicate(
+              (widget) => widget is AbsorbPointer && widget.absorbing,
+            ),
+            findsNothing,
+            reason: 'A failed single-package assignment must unlock the organizer.',
+          );
+
+          // The single selected package must remain selected after rollback.
+          // Tapping the same compartment again proves the selection survived.
+          await tester.ensureVisible(compartment);
+          await tester.pumpAndSettle();
+          await tester.tap(compartment);
+          await tester.pumpAndSettle();
+
+          expect(store.saveAttempts, 2);
+          expect(store.successfulSaves, 1);
+          expect(state.packages.single.physicalZone, scenario.zone);
+          expect(store.items.single.physicalZone, scenario.zone);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+          state.dispose();
+        }
+      }
+    },
+  );
+
 }
