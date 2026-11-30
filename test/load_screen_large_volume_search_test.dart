@@ -32,9 +32,13 @@ class _LargeSearchStore implements PackageStore {
   }
 }
 
-DeliveryPackage _largeSearchPackage(int number) => DeliveryPackage(
+DeliveryPackage _largeSearchPackage(
+  int number, {
+  String? physicalZone,
+}) => DeliveryPackage(
       id: 'large-search-$number',
       scanNumber: number,
+      physicalZone: physicalZone,
       trackingCode: number == 1000 ? 'BR-TRACK-FIM-1000' : 'BR-TRACK-$number',
       recipient: number == 1000 ? 'João Último' : 'Destinatário $number',
       address: AddressData(
@@ -144,4 +148,56 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'search feedback recognizes a matching package already assigned to the active vehicle',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      for (final vehicle in VehicleType.values) {
+        final assignedZone = vehicle == VehicleType.car
+            ? AppState.carPhysicalZones.first
+            : AppState.motorcyclePhysicalZones.first;
+        SharedPreferences.setMockInitialValues({
+          'load_vehicle_type': vehicle.name,
+        });
+        final state = AppState(
+          store: _LargeSearchStore([
+            _largeSearchPackage(1000, physicalZone: assignedZone),
+          ]),
+        );
+        await state.init();
+
+        await tester.pumpWidget(
+          MaterialApp(home: LoadScreen(state: state)),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(find.byType(TextField), 'joao-ultimo');
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(
+            'O pacote encontrado já está posicionado em um compartimento.',
+          ),
+          findsOneWidget,
+          reason:
+              'The search feedback must recognize packages assigned in ${vehicle.name}.',
+        );
+        expect(
+          find.text('Nenhum pacote encontrado para essa busca.'),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        state.dispose();
+      }
+    },
+  );
+
 }
