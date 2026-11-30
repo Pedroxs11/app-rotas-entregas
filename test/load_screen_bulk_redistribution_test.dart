@@ -344,4 +344,121 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'bulk redistribution preserves a 1000-package load for car and motorcycle',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      for (final vehicle in VehicleType.values) {
+        final isMotorcycle = vehicle == VehicleType.motorcycle;
+        final firstZone = isMotorcycle
+            ? 'Baú traseiro'
+            : 'Frente esquerda';
+        final secondZone = isMotorcycle
+            ? 'Bolsa lateral esquerda'
+            : 'Frente direita';
+        final targetZone = isMotorcycle
+            ? 'Bolsa lateral direita'
+            : 'Porta-malas';
+        final targetLabel = isMotorcycle ? 'BOLSA DIREITA' : 'PORTA-MALAS';
+
+        SharedPreferences.setMockInitialValues({
+          'load_vehicle_type': vehicle.name,
+        });
+
+        final store = _RedistributionStore(
+          List.generate(1000, (index) {
+            final number = index + 1;
+            String? zone;
+            if (number == 1 || number == 3 || number == 1000) {
+              zone = firstZone;
+            } else if (number == 2 || number == 4) {
+              zone = secondZone;
+            }
+            return _package(
+              number,
+              zone: zone,
+              status: number == 1000
+                  ? DeliveryStatus.delivered
+                  : DeliveryStatus.pending,
+            );
+          }),
+        );
+        final state = AppState(store: store);
+        await state.init();
+
+        expect(state.packages, hasLength(1000));
+        await tester.pumpWidget(
+          MaterialApp(home: LoadScreen(state: state)),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Selecionar vários'));
+        await tester.pumpAndSettle();
+
+        // Move one package from each of two compartments. The remaining 996
+        // active packages and the delivered history entry must not be touched.
+        await _selectAssignedChip(tester, 'P01');
+        await _selectAssignedChip(tester, 'P04');
+        expect(find.text('2 pacote(s) selecionado(s)'), findsOneWidget);
+        expect(store.saves, 0);
+
+        final targetCompartment = find.text(targetLabel);
+        await Scrollable.ensureVisible(
+          tester.element(targetCompartment),
+          alignment: 0.5,
+          duration: Duration.zero,
+        );
+        await tester.pumpAndSettle();
+        expect(targetCompartment.hitTestable(), findsOneWidget);
+        await tester.tap(targetCompartment);
+        await tester.pumpAndSettle();
+
+        expect(state.packages, hasLength(1000));
+        expect(
+          state.packages.take(4).map((package) => package.physicalZone).toList(),
+          [targetZone, secondZone, firstZone, targetZone],
+        );
+        expect(
+          state.packages.skip(4).take(995).every(
+                (package) => package.physicalZone == null,
+              ),
+          isTrue,
+          reason: 'Redistribution must not move any of the other 995 active packages.',
+        );
+        expect(state.packages.last.status, DeliveryStatus.delivered);
+        expect(state.packages.last.physicalZone, firstZone);
+        expect(store.items, hasLength(1000));
+        expect(
+          store.items.map((package) => package.physicalZone).toList(),
+          state.packages.map((package) => package.physicalZone).toList(),
+        );
+        expect(store.saves, 1);
+        expect(find.text('0 pacote(s) selecionado(s)'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        state.dispose();
+
+        // Closing and reopening must preserve the complete 1000-package load.
+        final resumed = AppState(store: store);
+        await resumed.init();
+        expect(resumed.startupError, isNull);
+        expect(resumed.vehicleType, vehicle);
+        expect(resumed.packages, hasLength(1000));
+        expect(
+          resumed.packages.take(4).map((package) => package.physicalZone).toList(),
+          [targetZone, secondZone, firstZone, targetZone],
+        );
+        expect(resumed.packages.last.status, DeliveryStatus.delivered);
+        expect(resumed.packages.last.physicalZone, firstZone);
+        resumed.dispose();
+      }
+    },
+  );
 }
