@@ -296,7 +296,7 @@ void main() {
           await state.init();
           await state.setPhysicalZone('single-assignment-failure', targetZone);
 
-          const expectedZones = [null, targetZone, null, 'HISTORICO'];
+          final expectedZones = [null, targetZone, null, 'HISTORICO'];
           expect(
             state.packages.map((package) => package.physicalZone).toList(),
             expectedZones,
