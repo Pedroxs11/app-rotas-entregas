@@ -431,6 +431,7 @@ void main() {
           expect(
             tester.widget<Semantics>(selectedPackage).properties.selected,
             isTrue,
+            reason: 'The package must be selected before attempting the vehicle switch.',
           );
 
           store.failNextSave = true;
@@ -445,6 +446,12 @@ void main() {
             'P02',
             reason: 'A failed vehicle switch must preserve the active search.',
           );
+
+          // The list is lazy: opening and closing the vehicle menu may leave
+          // the selected row outside the mounted sliver children. Bring it
+          // back into the viewport before inspecting its semantics.
+          await _ensureLoadPackageVisible(tester, selectedPackage);
+          await tester.pumpAndSettle();
           expect(
             tester.widget<Semantics>(selectedPackage).properties.selected,
             isTrue,
