@@ -257,6 +257,15 @@ void main() {
           address: updatedAddress,
         ),
       );
+      expect(state.packages[1].recipient, 'João Alterado');
+
+      // In the app, the route host rebuilds when AppState notifies listeners.
+      // This test mounts LoadScreen directly, so refresh the same widget tree
+      // explicitly while retaining its State and the populated search cache.
+      await tester.pumpWidget(
+        MaterialApp(home: LoadScreen(state: state)),
+      );
+      await tester.pumpAndSettle();
 
       // A trailing space changes the field value and triggers a rebuild while
       // the trimmed query stays equivalent. The cached package fields must be
