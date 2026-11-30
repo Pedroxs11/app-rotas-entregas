@@ -321,4 +321,117 @@ void main() {
     },
   );
 
+  testWidgets(
+    'failed vehicle switch restores single selection so the driver can continue organizing the load',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final scenarios = [
+        (
+          initial: VehicleType.car,
+          initialZone: 'Porta-malas',
+          assignmentZone: 'Frente esquerda',
+          target: VehicleType.motorcycle,
+          targetLabel: '🏍️ Moto',
+        ),
+        (
+          initial: VehicleType.motorcycle,
+          initialZone: 'Baú traseiro',
+          assignmentZone: 'Bolsa lateral esquerda',
+          target: VehicleType.car,
+          targetLabel: '🚗 Carro',
+        ),
+      ];
+
+      for (final scenario in scenarios) {
+        SharedPreferences.setMockInitialValues({
+          'load_vehicle_type': scenario.initial.name,
+        });
+        final store = _VehicleSwitchFailureStore([
+          _assignedPackage(scenario.initialZone),
+          _unassignedPackage(2),
+        ]);
+        final state = AppState(store: store);
+        await state.init();
+
+        try {
+          await tester.pumpWidget(
+            MaterialApp(home: LoadScreen(state: state)),
+          );
+          await tester.pumpAndSettle();
+
+          final selectedPackage = find.byKey(
+            const ValueKey(
+              'load-unassigned-package-vehicle-switch-selection-2',
+            ),
+          );
+          await tester.ensureVisible(selectedPackage);
+          await tester.pumpAndSettle();
+          await tester.tap(selectedPackage);
+          await tester.pump();
+
+          expect(
+            tester.widget<Semantics>(selectedPackage).properties.selected,
+            isTrue,
+          );
+
+          store.failNextSave = true;
+          await tester.tap(find.byTooltip('Veículo'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(scenario.targetLabel));
+          await tester.pumpAndSettle();
+
+          expect(state.vehicleType, scenario.initial);
+          expect(
+            tester.widget<Semantics>(selectedPackage).properties.selected,
+            isTrue,
+            reason: 'The single selected package must be restored after rollback.',
+          );
+
+          final assignmentZone = find.byKey(
+            ValueKey('load-zone-assignment-${scenario.assignmentZone}'),
+          );
+          await tester.ensureVisible(assignmentZone);
+          await tester.pumpAndSettle();
+          await tester.tap(assignmentZone);
+          await tester.pumpAndSettle();
+
+          expect(
+            state.packages
+                .singleWhere((package) =>
+                    package.id == 'vehicle-switch-selection-2')
+                .physicalZone,
+            scenario.assignmentZone,
+          );
+          expect(store.saveCalls, 2);
+
+          // After the driver assigns the restored package, switching vehicles
+          // must still clear its old physical position and persist normally.
+          await tester.tap(find.byTooltip('Veículo'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(scenario.targetLabel));
+          await tester.pumpAndSettle();
+
+          expect(state.vehicleType, scenario.target);
+          expect(
+            state.packages
+                .singleWhere((package) =>
+                    package.id == 'vehicle-switch-selection-2')
+                .physicalZone,
+            isNull,
+          );
+          expect(store.saveCalls, 3);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+          state.dispose();
+        }
+      }
+    },
+  );
+
 }
