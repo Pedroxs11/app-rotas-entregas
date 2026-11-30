@@ -210,4 +210,80 @@ void main() {
     },
   );
 
+  testWidgets(
+    'search index refreshes after recipient, tracking code, and address edits',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      SharedPreferences.setMockInitialValues({'load_vehicle_type': 'car'});
+      final state = AppState(
+        store: _LargeSearchStore([
+          _largeSearchPackage(1),
+          _largeSearchPackage(2),
+        ]),
+      );
+      await state.init();
+
+      await tester.pumpWidget(
+        MaterialApp(home: LoadScreen(state: state)),
+      );
+      await tester.pumpAndSettle();
+
+      // This first miss populates the per-package search cache.
+      await tester.enterText(find.byType(TextField), 'joao-alterado');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Nenhum pacote encontrado para essa busca.'),
+        findsOneWidget,
+      );
+
+      final updatedAddress = AddressData(
+        raw: 'Rua Nova, 200',
+        street: 'Rua Nova',
+        number: '200',
+        city: 'Campinas',
+        state: 'SP',
+        confidence: 1,
+        validation: ValidationStatus.confirmed,
+      );
+      await state.update(
+        1,
+        state.packages[1].copyWith(
+          recipient: 'João Alterado',
+          trackingCode: 'BR-NOVO-TRACK',
+          address: updatedAddress,
+        ),
+      );
+
+      // A trailing space changes the field value and triggers a rebuild while
+      // the trimmed query stays equivalent. The cached package fields must be
+      // invalidated before the result is rendered.
+      await tester.enterText(find.byType(TextField), 'joao-alterado ');
+      await tester.pumpAndSettle();
+      expect(find.text('Pacote 02'), findsOneWidget);
+      expect(
+        find.text('Nenhum pacote encontrado para essa busca.'),
+        findsNothing,
+      );
+
+      for (final query in ['br-novo-track', 'rua-nova']) {
+        await tester.enterText(find.byType(TextField), query);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Pacote 02'),
+          findsOneWidget,
+          reason: 'The updated package must match "$query".',
+        );
+        expect(tester.takeException(), isNull);
+      }
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      state.dispose();
+    },
+  );
+
 }
