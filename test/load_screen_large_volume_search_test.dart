@@ -109,7 +109,11 @@ void main() {
 
         // The same last package must also be discoverable by its tracking
         // code and by the compact scan-code notation used by drivers.
-        for (final query in ['br-track-fim-1000', 'p1000', 'joa\u0303o-ultimo']) {
+        for (final query in [
+          'br-track-fim-1000',
+          'p1000',
+          'joa\u0303o-ultimo',
+        ]) {
           // Return to the search field before changing the query, just as a
           // driver would on the phone after scrolling down to the result row.
           await Scrollable.ensureVisible(
@@ -182,7 +186,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.enterText(find.byType(TextField), 'joao-ultimo');
+        await tester.enterText(find.byType(TextField), 'joa\u0303o-ultimo');
         await tester.pumpAndSettle();
 
         expect(
