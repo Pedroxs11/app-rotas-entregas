@@ -109,7 +109,7 @@ void main() {
 
         // The same last package must also be discoverable by its tracking
         // code and by the compact scan-code notation used by drivers.
-        for (final query in ['br-track-fim-1000', 'p1000']) {
+        for (final query in ['br-track-fim-1000', 'p1000', 'joa\u0303o-ultimo']) {
           // Return to the search field before changing the query, just as a
           // driver would on the phone after scrolling down to the result row.
           await Scrollable.ensureVisible(
