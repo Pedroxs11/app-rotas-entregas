@@ -596,6 +596,12 @@ class _LoadScreenState extends State<LoadScreen>{
     // Index every active compartment once per frame. This avoids scanning the
     // full route and normalizing every address separately for each vehicle zone.
     final zonePackageGroups = _groupPackagesByZone(route, searchQuery);
+    // The zone groups already contain every matching package assigned to an
+    // active compartment. Reuse that index for search feedback instead of
+    // normalizing and scanning the entire route a third time on empty results.
+    final hasMatchingAssignedPackage = zonePackageGroups.values.any(
+      (group) => group.matchingPackages.isNotEmpty,
+    );
     final selected=_selected(route);
     final removableIds = _selectedAssignedPackageIds(route);
     final assigned=route.where(_hasActiveZone).length;
@@ -758,7 +764,7 @@ class _LoadScreenState extends State<LoadScreen>{
                                 const Icon(Icons.search_off, size: 36),
                                 const SizedBox(height: 8),
                                 Text(
-                                  route.any((package) => _matchesSearch(package, searchQuery))
+                                  hasMatchingAssignedPackage
                                       ? 'O pacote encontrado já está posicionado em um compartimento.'
                                       : 'Nenhum pacote encontrado para essa busca.',
                                   textAlign: TextAlign.center,
