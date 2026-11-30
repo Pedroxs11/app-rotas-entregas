@@ -172,6 +172,24 @@ void main() {
             isNull,
             reason: 'Compartment configuration must not overlap a pending assignment.',
           );
+          final multiSelectButton = find.byWidgetPredicate(
+            (widget) =>
+                widget is IconButton && widget.tooltip == 'Selecionar vários',
+          );
+          expect(multiSelectButton, findsOneWidget);
+          expect(
+            tester.widget<IconButton>(multiSelectButton).onPressed,
+            isNull,
+            reason: 'Multi-selection must stay locked while a package save is pending.',
+          );
+          final absorbingBody = find.byWidgetPredicate(
+            (widget) => widget is AbsorbPointer && widget.absorbing,
+          );
+          expect(
+            absorbingBody,
+            findsOneWidget,
+            reason: 'Package rows and compartment taps must be blocked during persistence.',
+          );
 
           // A blocked menu must not expose the other vehicle while the old
           // compartment write is still in flight.
@@ -201,6 +219,17 @@ void main() {
           expect(
             tester.widget<IconButton>(configureButton).onPressed,
             isNotNull,
+          );
+          expect(
+            tester.widget<IconButton>(multiSelectButton).onPressed,
+            isNotNull,
+          );
+          expect(
+            find.byWidgetPredicate(
+              (widget) => widget is AbsorbPointer && widget.absorbing,
+            ),
+            findsNothing,
+            reason: 'The organizer must become interactive after persistence.',
           );
 
           // Once the assignment is durable, switching vehicles is available
