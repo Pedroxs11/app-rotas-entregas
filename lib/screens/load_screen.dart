@@ -22,6 +22,11 @@ class _LoadScreenState extends State<LoadScreen>{
   static const int _initialZonePackageCount = 8;
   static const int _zonePackagePageSize = 24;
   final Map<String, int> _visibleZonePackageCount = <String, int>{};
+  // Cache bounded by package ID so repeated keystrokes do not normalize every
+  // recipient/address again. Entries validate their source fields on access.
+  static const int _maxSearchIndexEntries = 4096;
+  final Map<String, _LoadPackageSearchIndex> _searchIndexByPackageId =
+      <String, _LoadPackageSearchIndex>{};
   ScrollController _scrollController=ScrollController(keepScrollOffset:false);
   GlobalKey _scrollViewportKey=GlobalKey();
   Timer? _autoScrollTimer;
@@ -87,9 +92,6 @@ class _LoadScreenState extends State<LoadScreen>{
   String _compactNormalizedSearchText(String value) =>
       value.replaceAll(RegExp(r'[^a-z0-9]'), '');
 
-  String _compactSearchText(String value) =>
-      _compactNormalizedSearchText(_normalizeSearchText(value));
-
   _LoadSearchQuery _createSearchQuery(String value) {
     final normalized = _normalizeSearchText(value.trim());
     return _LoadSearchQuery(
@@ -98,13 +100,44 @@ class _LoadScreenState extends State<LoadScreen>{
     );
   }
 
+  _LoadPackageSearchIndex _searchIndexFor(DeliveryPackage package) {
+    final cached = _searchIndexByPackageId[package.id];
+    if (cached != null && cached.matchesPackage(package)) return cached;
+
+    // Keep memory bounded for long sessions where packages are repeatedly
+    // imported and removed. The route normally stays far below this limit.
+    if (cached == null &&
+        _searchIndexByPackageId.length >= _maxSearchIndexEntries) {
+      _searchIndexByPackageId.remove(_searchIndexByPackageId.keys.first);
+    }
+
+    final index = _LoadPackageSearchIndex.create(
+      package,
+      _normalizeSearchText,
+      _compactNormalizedSearchText,
+    );
+    _searchIndexByPackageId[package.id] = index;
+    return index;
+  }
+
+  bool _matchesIndexedText(
+    String normalizedValue,
+    String compactValue,
+    _LoadSearchQuery query,
+  ) {
+    return normalizedValue.contains(query.normalized) ||
+        (query.compact.isNotEmpty && compactValue.contains(query.compact));
+  }
+
   bool _matchesSearch(DeliveryPackage p, _LoadSearchQuery query) {
-    // Normalize and compact the query once per filtering pass, rather than
-    // repeating that work for every package in a large route.
-    // Accent and punctuation differences should not hide recipients,
-    // addresses, labels, or tracking codes from the driver.
     final normalizedQuery = query.normalized;
     if (normalizedQuery.isEmpty) return true;
+
+    // Searchable package fields are stable across keystrokes. Reuse their
+    // normalized forms for both unassigned rows and compartment search groups.
+    // The cache validates source values so edits to a recipient, tracking code,
+    // or address are reflected on the very next search.
+    final index = _searchIndexFor(p);
     final compactQuery = query.compact;
     final number = p.scanNumber.toString();
     final paddedNumber = number.padLeft(2, '0');
@@ -113,22 +146,32 @@ class _LoadScreenState extends State<LoadScreen>{
         : '';
     final matchesCode = codeNumber == number || codeNumber == paddedNumber;
     final matchesTrackingCode = compactQuery.isNotEmpty &&
-        _compactSearchText(p.trackingCode ?? '').contains(compactQuery);
-    bool matchesText(String value) {
-      final normalized = _normalizeSearchText(value);
-      return normalized.contains(normalizedQuery) ||
-          (compactQuery.isNotEmpty &&
-              _compactNormalizedSearchText(normalized).contains(compactQuery));
-    }
+        index.compactTrackingCode.contains(compactQuery);
 
-    return matchesText(p.label) ||
+    return _matchesIndexedText(
+          index.normalizedLabel,
+          index.compactLabel,
+          query,
+        ) ||
         matchesCode ||
         matchesTrackingCode ||
-        matchesText(p.recipient ?? '') ||
+        _matchesIndexedText(
+          index.normalizedRecipient,
+          index.compactRecipient,
+          query,
+        ) ||
         number.contains(normalizedQuery) ||
         paddedNumber.contains(normalizedQuery) ||
-        matchesText(p.address.formatted) ||
-        matchesText(p.address.raw);
+        _matchesIndexedText(
+          index.normalizedFormattedAddress,
+          index.compactFormattedAddress,
+          query,
+        ) ||
+        _matchesIndexedText(
+          index.normalizedRawAddress,
+          index.compactRawAddress,
+          query,
+        );
   }
 
   List<DeliveryPackage> _visibleRouteForQuery(_LoadSearchQuery query) =>
@@ -1658,6 +1701,78 @@ class _LoadScreenState extends State<LoadScreen>{
 }
 
 
+
+class _LoadPackageSearchIndex {
+  _LoadPackageSearchIndex({
+    required this.label,
+    required this.trackingCode,
+    required this.recipient,
+    required this.formattedAddress,
+    required this.rawAddress,
+    required this.normalizedLabel,
+    required this.compactLabel,
+    required this.compactTrackingCode,
+    required this.normalizedRecipient,
+    required this.compactRecipient,
+    required this.normalizedFormattedAddress,
+    required this.compactFormattedAddress,
+    required this.normalizedRawAddress,
+    required this.compactRawAddress,
+  });
+
+  factory _LoadPackageSearchIndex.create(
+    DeliveryPackage package,
+    String Function(String) normalize,
+    String Function(String) compact,
+  ) {
+    final label = package.label;
+    final trackingCode = package.trackingCode ?? '';
+    final recipient = package.recipient ?? '';
+    final formattedAddress = package.address.formatted;
+    final rawAddress = package.address.raw;
+
+    String compacted(String value) => compact(normalize(value));
+
+    return _LoadPackageSearchIndex(
+      label: label,
+      trackingCode: trackingCode,
+      recipient: recipient,
+      formattedAddress: formattedAddress,
+      rawAddress: rawAddress,
+      normalizedLabel: normalize(label),
+      compactLabel: compacted(label),
+      compactTrackingCode: compacted(trackingCode),
+      normalizedRecipient: normalize(recipient),
+      compactRecipient: compacted(recipient),
+      normalizedFormattedAddress: normalize(formattedAddress),
+      compactFormattedAddress: compacted(formattedAddress),
+      normalizedRawAddress: normalize(rawAddress),
+      compactRawAddress: compacted(rawAddress),
+    );
+  }
+
+  final String label;
+  final String trackingCode;
+  final String recipient;
+  final String formattedAddress;
+  final String rawAddress;
+  final String normalizedLabel;
+  final String compactLabel;
+  final String compactTrackingCode;
+  final String normalizedRecipient;
+  final String compactRecipient;
+  final String normalizedFormattedAddress;
+  final String compactFormattedAddress;
+  final String normalizedRawAddress;
+  final String compactRawAddress;
+
+  bool matchesPackage(DeliveryPackage package) =>
+      label == package.label &&
+      trackingCode == (package.trackingCode ?? '') &&
+      recipient == (package.recipient ?? '') &&
+      formattedAddress == package.address.formatted &&
+      rawAddress == package.address.raw;
+}
 
 class _LoadSearchQuery {
   const _LoadSearchQuery({
