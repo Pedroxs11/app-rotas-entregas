@@ -156,6 +156,11 @@ void main() {
         expect(state.packages[3].physicalZone, targetZone);
         expect(state.packages[4].physicalZone, isNull);
         expect(state.packages[5].physicalZone, firstZone);
+        expect(
+          find.text('4 de 5 pacotes posicionados'),
+          findsOneWidget,
+          reason: 'The summary must count only active packages after redistribution.',
+        );
         expect(store.items.map((package) => package.physicalZone).toList(), [
           targetZone,
           secondZone,
@@ -188,6 +193,11 @@ void main() {
         expect(state.packages[4].physicalZone, isNull);
         expect(state.packages[5].status, DeliveryStatus.delivered);
         expect(state.packages[5].physicalZone, firstZone);
+        expect(
+          find.text('3 de 5 pacotes posicionados'),
+          findsOneWidget,
+          reason: 'Removing one active package must update the summary without counting delivered history.',
+        );
         expect(store.items, hasLength(6));
         expect(find.text('0 pacote(s) selecionado(s)'), findsOneWidget);
         expect(tester.takeException(), isNull);
