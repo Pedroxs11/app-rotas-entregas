@@ -146,6 +146,29 @@ void main() {
           expect(tester.takeException(), isNull);
         }
 
+        // Numeric package identifiers should remain searchable when a driver
+        // enters additional leading zeroes (P1, P01, and P0001 are equivalent).
+        await Scrollable.ensureVisible(
+          tester.element(find.byType(TextField)),
+          alignment: 0,
+          duration: Duration.zero,
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'p0001');
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Pacote 01'),
+          300,
+          scrollable: scrollable,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Pacote 01'), findsOneWidget);
+        expect(
+          find.text('Nenhum pacote encontrado para essa busca.'),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
         state.dispose();
