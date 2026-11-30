@@ -637,26 +637,19 @@ class _LoadScreenState extends State<LoadScreen>{
   }
 
   @override Widget build(BuildContext context){
-    final route=_route;
-    // Build the filtered list once per frame. Recomputing this getter for every
-    // lazy SliverList child would repeatedly scan all packages on large loads.
-    final searchQuery = _createSearchQuery(search);
-    final visibleRoute = route
-        .where((p) => !_hasActiveZone(p) && _matchesSearch(p, searchQuery))
-        .toList(growable: false);
-    // Index every active compartment once per frame. This avoids scanning the
-    // full route and normalizing every address separately for each vehicle zone.
-    final zonePackageGroups = _groupPackagesByZone(route, searchQuery);
-    // The zone groups already contain every matching package assigned to an
-    // active compartment. Reuse that index for search feedback instead of
-    // normalizing and scanning the entire route a third time on empty results.
-    final hasMatchingAssignedPackage = zonePackageGroups.values.any(
-      (group) => group.matchingPackages.isNotEmpty,
-    );
-    final selected=_selected(route);
-    final removableIds = _selectedAssignedPackageIds(route);
-    final assigned=route.where(_hasActiveZone).length;
-    final organized = route.isNotEmpty && route.every(_hasActiveZone);
+    // Derive every large-load view from one pass over the active packages.
+    // Search, compartment grouping, selection removal, and summary counts
+    // share the same zone classification so car/motorcycle layouts do not
+    // repeatedly trim and scan the same 1,000+ package collection.
+    final snapshot = _buildSnapshot(_createSearchQuery(search));
+    final route = snapshot.route;
+    final visibleRoute = snapshot.visibleRoute;
+    final zonePackageGroups = snapshot.zonePackageGroups;
+    final hasMatchingAssignedPackage = snapshot.hasMatchingAssignedPackage;
+    final selected = snapshot.selectedPackage;
+    final removableIds = snapshot.removableIds;
+    final assigned = snapshot.assignedCount;
+    final organized = snapshot.organized;
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final viewportSize = MediaQuery.sizeOf(context);
     final veryShortViewport = viewportSize.height < 320;
@@ -922,25 +915,65 @@ class _LoadScreenState extends State<LoadScreen>{
     );
   }
 
-  Map<String, _ZonePackageGroup> _groupPackagesByZone(
-    List<DeliveryPackage> route,
-    _LoadSearchQuery searchQuery,
-  ) {
+  _LoadScreenSnapshot _buildSnapshot(_LoadSearchQuery searchQuery) {
+    final activeZones = widget.state.activePhysicalZones.toSet();
     final groups = <String, _ZonePackageGroup>{
-      for (final zone in widget.state.activePhysicalZones)
-        zone: _ZonePackageGroup(),
+      for (final zone in activeZones) zone: _ZonePackageGroup(),
     };
-    for (final package in route) {
-      final zone = _normalizedPhysicalZone(package);
-      if (zone == null) continue;
+    final route = <DeliveryPackage>[];
+    final visibleRoute = <DeliveryPackage>[];
+    final selectedForRemoval = selectedIds.isNotEmpty
+        ? selectedIds
+        : selectedId == null
+            ? const <String>{}
+            : <String>{selectedId!};
+    final removableIds = <String>{};
+    DeliveryPackage? selectedPackage;
+    var assignedCount = 0;
+    var hasMatchingAssignedPackage = false;
+    var everyActivePackageAssigned = true;
+
+    for (final package in widget.state.packages) {
+      if (!_active(package)) continue;
+      route.add(package);
+      if (package.id == selectedId) selectedPackage = package;
+
+      final rawZone = package.physicalZone?.trim();
+      final zone = rawZone == null || rawZone.isEmpty ? null : rawZone;
+      final isAssigned = zone != null && activeZones.contains(zone);
+
+      if (!isAssigned) {
+        everyActivePackageAssigned = false;
+        if (_matchesSearch(package, searchQuery)) {
+          visibleRoute.add(package);
+        }
+        continue;
+      }
+
+      assignedCount++;
       final group = groups[zone];
-      if (group == null) continue;
-      group.allPackages.add(package);
-      if (_matchesSearch(package, searchQuery)) {
-        group.matchingPackages.add(package);
+      if (group != null) {
+        group.allPackages.add(package);
+        if (_matchesSearch(package, searchQuery)) {
+          group.matchingPackages.add(package);
+          hasMatchingAssignedPackage = true;
+        }
+      }
+      if (selectedForRemoval.contains(package.id)) {
+        removableIds.add(package.id);
       }
     }
-    return groups;
+
+    return _LoadScreenSnapshot(
+      route: route,
+      visibleRoute: visibleRoute,
+      zonePackageGroups: groups,
+      hasMatchingAssignedPackage: hasMatchingAssignedPackage,
+      selectedPackage: selectedPackage,
+      removableIds: removableIds,
+      assignedCount: assignedCount,
+      organized: route.isNotEmpty && everyActivePackageAssigned,
+    );
   }
 
   Future<void> _configureZones() async {
@@ -1791,6 +1824,28 @@ class _LoadSearchQuery {
 class _ZonePackageGroup {
   final List<DeliveryPackage> allPackages = <DeliveryPackage>[];
   final List<DeliveryPackage> matchingPackages = <DeliveryPackage>[];
+}
+
+class _LoadScreenSnapshot {
+  const _LoadScreenSnapshot({
+    required this.route,
+    required this.visibleRoute,
+    required this.zonePackageGroups,
+    required this.hasMatchingAssignedPackage,
+    required this.selectedPackage,
+    required this.removableIds,
+    required this.assignedCount,
+    required this.organized,
+  });
+
+  final List<DeliveryPackage> route;
+  final List<DeliveryPackage> visibleRoute;
+  final Map<String, _ZonePackageGroup> zonePackageGroups;
+  final bool hasMatchingAssignedPackage;
+  final DeliveryPackage? selectedPackage;
+  final Set<String> removableIds;
+  final int assignedCount;
+  final bool organized;
 }
 
 class _CarSilhouettePainter extends CustomPainter {
