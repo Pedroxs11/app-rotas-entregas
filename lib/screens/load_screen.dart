@@ -192,6 +192,11 @@ class _LoadScreenState extends State<LoadScreen>{
       return;
     }
 
+    // Keep the current package selection so a failed vehicle change does
+    // not force the driver to select the same packages again.
+    final selectionBeforeSwitch = selectedId;
+    final selectedIdsBeforeSwitch = Set<String>.of(selectedIds);
+
     // End the drag session and lock the organizer before asynchronous
     // persistence. Otherwise a second gesture could start against the old
     // vehicle layout while the first vehicle change is still being saved.
@@ -208,7 +213,13 @@ class _LoadScreenState extends State<LoadScreen>{
       await widget.state.setVehicleType(value);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _vehicleSwitching = false);
+      setState(() {
+        _vehicleSwitching = false;
+        selectedId = selectionBeforeSwitch;
+        selectedIds
+          ..clear()
+          ..addAll(selectedIdsBeforeSwitch);
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Não foi possível trocar o veículo: $error')),
       );
