@@ -165,9 +165,15 @@ void main() {
           'load_vehicle_type': vehicle.name,
         });
         final state = AppState(
-          store: _LargeSearchStore([
-            _largeSearchPackage(1000, physicalZone: assignedZone),
-          ]),
+          store: _LargeSearchStore(
+            List.generate(
+              1000,
+              (index) => _largeSearchPackage(
+                index + 1,
+                physicalZone: index == 999 ? assignedZone : null,
+              ),
+            ),
+          ),
         );
         await state.init();
 
