@@ -210,5 +210,141 @@ void main() {
         }
       },
     );
+
+    test(
+      'SQLite single compartment assignment rolls back and retries for ${vehicle.name}',
+      () async {
+        final directory = await Directory.systemTemp.createTemp(
+          'rotas-sqlite-single-assignment-${vehicle.name}-',
+        );
+        SqlitePackageStore? store;
+        AppState? state;
+        SqlitePackageStore? reopenedStore;
+        AppState? reopenedState;
+
+        try {
+          await databaseFactory.setDatabasesPath(directory.path);
+          SharedPreferences.setMockInitialValues({
+            'load_vehicle_type': vehicle.name,
+          });
+
+          final original = [
+            _package('single-assignment-first', 1),
+            _package('single-assignment-failure', 2),
+            _package('single-assignment-third', 3),
+            _package(
+              'single-assignment-delivered-history',
+              4,
+              zone: 'HISTORICO',
+              status: DeliveryStatus.delivered,
+            ),
+          ];
+          final seedStore = SqlitePackageStore();
+          await seedStore.save(original, routeOptimized: true);
+          await seedStore.close();
+
+          final database = await databaseFactory.openDatabase(
+            p.join(directory.path, 'delivery_routes.db'),
+          );
+          await database.execute('''
+            CREATE TRIGGER abort_single_assignment
+            BEFORE UPDATE ON packages
+            WHEN NEW.id = 'single-assignment-failure'
+            BEGIN
+              SELECT RAISE(ABORT, 'forced single assignment failure');
+            END
+          ''');
+          await database.close();
+
+          store = SqlitePackageStore();
+          state = AppState(store: store);
+          await state.init();
+
+          await expectLater(
+            state.setPhysicalZone('single-assignment-failure', targetZone),
+            throwsA(isA<Exception>()),
+          );
+
+          const unchangedZones = [null, null, null, 'HISTORICO'];
+          expect(
+            state.packages.map((package) => package.physicalZone).toList(),
+            unchangedZones,
+            reason: 'A failed single assignment must restore the in-memory snapshot.',
+          );
+          expect(
+            (await store.load())
+                .map((package) => package.physicalZone)
+                .toList(),
+            unchangedZones,
+            reason: 'SQLite must retain the previous single-package position.',
+          );
+          expect(await store.loadRouteOptimized(), isTrue);
+
+          state.dispose();
+          state = null;
+          await store.close();
+          store = null;
+
+          final repairDatabase = await databaseFactory.openDatabase(
+            p.join(directory.path, 'delivery_routes.db'),
+          );
+          await repairDatabase.execute('DROP TRIGGER abort_single_assignment');
+          await repairDatabase.close();
+
+          store = SqlitePackageStore();
+          state = AppState(store: store);
+          await state.init();
+          await state.setPhysicalZone('single-assignment-failure', targetZone);
+
+          const expectedZones = [null, targetZone, null, 'HISTORICO'];
+          expect(
+            state.packages.map((package) => package.physicalZone).toList(),
+            expectedZones,
+          );
+          expect(
+            (await store.load())
+                .map((package) => package.physicalZone)
+                .toList(),
+            expectedZones,
+          );
+          expect(await store.loadRouteOptimized(), isTrue);
+
+          state.dispose();
+          state = null;
+          await store.close();
+          store = null;
+
+          reopenedStore = SqlitePackageStore();
+          reopenedState = AppState(store: reopenedStore);
+          await reopenedState.init();
+
+          expect(reopenedState.startupError, isNull);
+          expect(reopenedState.vehicleType, vehicle);
+          expect(reopenedState.routeOptimized, isTrue);
+          expect(reopenedState.packages, hasLength(4));
+          expect(
+            reopenedState.packages
+                .map((package) => package.physicalZone)
+                .toList(),
+            expectedZones,
+            reason: 'The single assignment must survive a process restart.',
+          );
+          expect(
+            reopenedState.packages
+                .singleWhere(
+                  (package) => package.id == 'single-assignment-delivered-history',
+                )
+                .status,
+            DeliveryStatus.delivered,
+          );
+        } finally {
+          state?.dispose();
+          reopenedState?.dispose();
+          await store?.close();
+          await reopenedStore?.close();
+          await directory.delete(recursive: true);
+        }
+      },
+    );
   }
 }
