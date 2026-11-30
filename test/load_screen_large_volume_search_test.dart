@@ -272,6 +272,18 @@ void main() {
       // invalidated before the result is rendered.
       await tester.enterText(find.byType(TextField), 'joao-alterado ');
       await tester.pumpAndSettle();
+      final scrollable = find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Pacote 02'),
+        200,
+        scrollable: scrollable,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Pacote 02'), findsOneWidget);
       expect(
         find.text('Nenhum pacote encontrado para essa busca.'),
@@ -280,6 +292,12 @@ void main() {
 
       for (final query in ['br-novo-track', 'rua-nova']) {
         await tester.enterText(find.byType(TextField), query);
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Pacote 02'),
+          200,
+          scrollable: scrollable,
+        );
         await tester.pumpAndSettle();
         expect(
           find.text('Pacote 02'),
