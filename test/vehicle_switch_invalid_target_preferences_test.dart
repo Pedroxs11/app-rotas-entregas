@@ -202,4 +202,126 @@ void main() {
       }
     },
   );
+
+  test(
+    'failed motorcycle-to-car switch restores a malformed target compartment preference and retry repairs it',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'rotas-invalid-car-target-preference-',
+      );
+      SqlitePackageStore? store;
+      SqlitePackageStore? reopenedStore;
+      AppState? state;
+      AppState? reopenedState;
+
+      try {
+        await databaseFactory.setDatabasesPath(directory.path);
+        SharedPreferences.setMockInitialValues({
+          'load_vehicle_type': 'motorcycle',
+          'load_zones_motorcycle': [
+            'Baú traseiro',
+            'Bolsa lateral esquerda',
+          ],
+          // The car preference is intentionally stored with the wrong type.
+          'load_zones_car': true,
+        });
+
+        store = SqlitePackageStore();
+        await store.save([
+          _package('active-motorcycle-package', 1, zone: 'Baú traseiro'),
+          _package(
+            'delivered-motorcycle-history',
+            2,
+            zone: 'Baú traseiro',
+            status: DeliveryStatus.delivered,
+          ),
+        ], routeOptimized: true);
+
+        final failingStore = _FailOncePackageStore(store);
+        state = AppState(store: failingStore);
+        await state.init();
+
+        expect(state.startupError, isNull);
+        expect(state.vehicleType, VehicleType.motorcycle);
+        expect(
+          state.activePhysicalZones,
+          ['Baú traseiro', 'Bolsa lateral esquerda'],
+        );
+        expect(state.routeOptimized, isTrue);
+
+        failingStore.failNextSave = true;
+        await expectLater(
+          state.setVehicleType(VehicleType.car),
+          throwsA(isA<StateError>()),
+        );
+
+        final preferences = await SharedPreferences.getInstance();
+        expect(state.vehicleType, VehicleType.motorcycle);
+        expect(
+          state.activePhysicalZones,
+          ['Baú traseiro', 'Bolsa lateral esquerda'],
+        );
+        expect(
+          state.packages.first.physicalZone,
+          'Baú traseiro',
+          reason: 'A failed switch must restore the motorcycle assignment.',
+        );
+        expect(preferences.getString('load_vehicle_type'), 'motorcycle');
+        expect(
+          preferences.getBool('load_zones_car'),
+          isTrue,
+          reason: 'Rollback must restore the malformed car preference.',
+        );
+
+        final databaseAfterFailure = await store.load();
+        expect(databaseAfterFailure, hasLength(2));
+        expect(databaseAfterFailure.first.physicalZone, 'Baú traseiro');
+        expect(await store.loadRouteOptimized(), isTrue);
+
+        // A retry must repair the malformed car preference and commit the
+        // vehicle change without rewriting delivered-package history.
+        await state.setVehicleType(VehicleType.car);
+
+        expect(state.vehicleType, VehicleType.car);
+        expect(state.activePhysicalZones, AppState.carPhysicalZones);
+        expect(state.packages.first.physicalZone, isNull);
+        expect(state.packages.last.status, DeliveryStatus.delivered);
+        expect(state.packages.last.physicalZone, 'Baú traseiro');
+        expect(failingStore.saveCalls, 2);
+        expect(
+          preferences.getStringList('load_zones_car'),
+          AppState.carPhysicalZones,
+        );
+
+        final savedPackages = await store.load();
+        expect(savedPackages.first.physicalZone, isNull);
+        expect(savedPackages.last.status, DeliveryStatus.delivered);
+        expect(savedPackages.last.physicalZone, 'Baú traseiro');
+
+        state.dispose();
+        state = null;
+        await store.close();
+        store = null;
+
+        reopenedStore = SqlitePackageStore();
+        reopenedState = AppState(store: reopenedStore);
+        await reopenedState.init();
+
+        expect(reopenedState.startupError, isNull);
+        expect(reopenedState.vehicleType, VehicleType.car);
+        expect(reopenedState.activePhysicalZones, AppState.carPhysicalZones);
+        expect(reopenedState.routeOptimized, isTrue);
+        expect(reopenedState.packages, hasLength(2));
+        expect(reopenedState.packages.first.physicalZone, isNull);
+        expect(reopenedState.packages.last.status, DeliveryStatus.delivered);
+        expect(reopenedState.packages.last.physicalZone, 'Baú traseiro');
+      } finally {
+        state?.dispose();
+        reopenedState?.dispose();
+        await store?.close();
+        await reopenedStore?.close();
+        await directory.delete(recursive: true);
+      }
+    },
+  );
 }
