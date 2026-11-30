@@ -448,6 +448,11 @@ void main() {
           state.packages.map((package) => package.physicalZone).toList(),
         );
         expect(store.saves, 1);
+        expect(
+          find.text('4 de 999 pacotes posicionados'),
+          findsOneWidget,
+          reason: 'The 1,000-package summary must exclude delivered history from active load counts.',
+        );
         expect(find.text('0 pacote(s) selecionado(s)'), findsOneWidget);
         expect(tester.takeException(), isNull);
 
