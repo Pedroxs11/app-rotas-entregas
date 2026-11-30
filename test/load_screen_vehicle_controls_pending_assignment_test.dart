@@ -207,6 +207,15 @@ void main() {
           );
           expect(store.saveAttempts, 1);
 
+          // The compartment diagram remains mounted while the optimistic
+          // assignment is waiting for durable storage. A second tap must be
+          // absorbed by the screen lock instead of queuing another save.
+          await tester.ensureVisible(compartment);
+          await tester.tap(compartment, warnIfMissed: false);
+          await tester.pump();
+          expect(state.packages.single.physicalZone, scenario.zone);
+          expect(store.saveAttempts, 1);
+
           saveGate.complete();
           await tester.pumpAndSettle();
 
