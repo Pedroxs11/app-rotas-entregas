@@ -57,6 +57,24 @@ DeliveryPackage _assignedPackage(String zone) => DeliveryPackage(
       scannedAt: DateTime.utc(2026, 11, 29, 10),
     );
 
+DeliveryPackage _unassignedPackage(int number) => DeliveryPackage(
+      id: 'vehicle-switch-selection-$number',
+      scanNumber: number,
+      physicalZone: null,
+      status: DeliveryStatus.pending,
+      recipient: 'Destinatário $number',
+      address: AddressData(
+        raw: 'Rua da Seleção, $number, São Paulo, SP',
+        street: 'Rua da Seleção',
+        number: '$number',
+        city: 'São Paulo',
+        state: 'SP',
+        confidence: 1,
+        validation: ValidationStatus.confirmed,
+      ),
+      scannedAt: DateTime.utc(2026, 11, 30, 10, number),
+    );
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -156,4 +174,151 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'failed vehicle switch restores multi-selection so the driver can continue organizing the load',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final scenarios = [
+        (
+          initial: VehicleType.car,
+          initialZone: 'Porta-malas',
+          assignmentZone: 'Frente esquerda',
+          target: VehicleType.motorcycle,
+          targetLabel: '🏍️ Moto',
+        ),
+        (
+          initial: VehicleType.motorcycle,
+          initialZone: 'Baú traseiro',
+          assignmentZone: 'Bolsa lateral esquerda',
+          target: VehicleType.car,
+          targetLabel: '🚗 Carro',
+        ),
+      ];
+
+      for (final scenario in scenarios) {
+        SharedPreferences.setMockInitialValues({
+          'load_vehicle_type': scenario.initial.name,
+        });
+        final store = _VehicleSwitchFailureStore([
+          _assignedPackage(scenario.initialZone),
+          _unassignedPackage(2),
+          _unassignedPackage(3),
+        ]);
+        final state = AppState(store: store);
+        await state.init();
+
+        try {
+          await tester.pumpWidget(
+            MaterialApp(home: LoadScreen(state: state)),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.byTooltip('Selecionar vários'));
+          await tester.pumpAndSettle();
+
+          final firstPackage = find.byKey(
+            const ValueKey('load-unassigned-package-vehicle-switch-selection-2'),
+          );
+          final secondPackage = find.byKey(
+            const ValueKey('load-unassigned-package-vehicle-switch-selection-3'),
+          );
+
+          Future<void> reveal(Finder finder) async {
+            final viewport = find.byType(CustomScrollView);
+            var attempts = 0;
+            while (finder.evaluate().isEmpty && attempts < 12) {
+              await tester.drag(viewport, const Offset(0, -300));
+              await tester.pumpAndSettle();
+              attempts++;
+            }
+            expect(finder, findsOneWidget);
+            await tester.ensureVisible(finder);
+            await tester.pumpAndSettle();
+          }
+
+          await reveal(firstPackage);
+          await tester.tap(firstPackage);
+          await tester.pump();
+          await reveal(secondPackage);
+          await tester.tap(secondPackage);
+          await tester.pump();
+
+          expect(
+            tester.widget<Semantics>(firstPackage).properties.selected,
+            isTrue,
+          );
+          expect(
+            tester.widget<Semantics>(secondPackage).properties.selected,
+            isTrue,
+          );
+
+          // The assigned package forces a SQLite/store write during the
+          // vehicle switch. Fail it after the multi-selection is cleared by
+          // the UI so the catch path must restore both selected package IDs.
+          store.failNextSave = true;
+          await tester.tap(find.byTooltip('Veículo'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(scenario.targetLabel));
+          await tester.pumpAndSettle();
+
+          expect(state.vehicleType, scenario.initial);
+          expect(state.packages, hasLength(3));
+          expect(
+            tester.widget<Semantics>(firstPackage).properties.selected,
+            isTrue,
+            reason: 'The first selected package must be restored after rollback.',
+          );
+          expect(
+            tester.widget<Semantics>(secondPackage).properties.selected,
+            isTrue,
+            reason: 'The second selected package must be restored after rollback.',
+          );
+
+          final assignmentZone = find.byKey(
+            ValueKey('load-zone-assignment-${scenario.assignmentZone}'),
+          );
+          await tester.ensureVisible(assignmentZone);
+          await tester.pumpAndSettle();
+          await tester.tap(assignmentZone);
+          await tester.pumpAndSettle();
+
+          expect(
+            state.packages
+                .where((package) => package.id.startsWith('vehicle-switch-selection-'))
+                .map((package) => package.physicalZone)
+                .toList(),
+            [scenario.assignmentZone, scenario.assignmentZone],
+            reason: 'Both restored selections should be assigned without selecting them again.',
+          );
+          expect(store.saveCalls, 2);
+
+          // A fresh retry must now succeed and clear the old vehicle positions.
+          await tester.tap(find.byTooltip('Veículo'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(scenario.targetLabel));
+          await tester.pumpAndSettle();
+
+          expect(state.vehicleType, scenario.target);
+          expect(
+            state.packages
+                .where((package) => package.id.startsWith('vehicle-switch-selection-'))
+                .every((package) => package.physicalZone == null),
+            isTrue,
+          );
+          expect(store.saveCalls, 3);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+          state.dispose();
+        }
+      }
+    },
+  );
+
 }
