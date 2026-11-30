@@ -75,6 +75,54 @@ DeliveryPackage _unassignedPackage(int number) => DeliveryPackage(
       scannedAt: DateTime.utc(2026, 11, 30, 10, number),
     );
 
+
+Future<void> _ensureLoadPackageVisible(
+  WidgetTester tester,
+  Finder finder,
+) async {
+  final scrollable = find.descendant(
+    of: find.byType(CustomScrollView),
+    matching: find.byType(Scrollable),
+  ).first;
+  final position = tester.state<ScrollableState>(scrollable).position;
+  final viewportFinder = find.byType(CustomScrollView);
+  const tolerance = 1.0;
+
+  for (var attempt = 0; attempt < 120; attempt++) {
+    if (finder.evaluate().isNotEmpty) {
+      final target = tester.getRect(finder.first);
+      final viewport = tester.getRect(viewportFinder);
+      if (target.top >= viewport.top - tolerance &&
+          target.bottom <= viewport.bottom + tolerance) {
+        return;
+      }
+      final delta = target.top < viewport.top
+          ? target.top - viewport.top
+          : target.bottom - viewport.bottom;
+      final next = (position.pixels + delta)
+          .clamp(position.minScrollExtent, position.maxScrollExtent)
+          .toDouble();
+      if ((next - position.pixels).abs() < 0.5) break;
+      position.jumpTo(next);
+    } else {
+      // SliverList children outside the viewport are not mounted yet, so
+      // scroll in bounded steps until the package row is built.
+      final next = (position.pixels + 120)
+          .clamp(position.minScrollExtent, position.maxScrollExtent)
+          .toDouble();
+      if ((next - position.pixels).abs() < 0.5) break;
+      position.jumpTo(next);
+    }
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+
+  expect(finder, findsOneWidget);
+  final target = tester.getRect(finder.first);
+  final viewport = tester.getRect(viewportFinder);
+  expect(target.top, greaterThanOrEqualTo(viewport.top - tolerance));
+  expect(target.bottom, lessThanOrEqualTo(viewport.bottom + tolerance));
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -368,7 +416,7 @@ void main() {
               'load-unassigned-package-vehicle-switch-selection-2',
             ),
           );
-          await tester.ensureVisible(selectedPackage);
+          await _ensureLoadPackageVisible(tester, selectedPackage);
           await tester.pumpAndSettle();
           await tester.tap(selectedPackage);
           await tester.pump();
