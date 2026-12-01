@@ -119,16 +119,29 @@ void main() {
           reason: 'The first drag must start lower-edge auto-scroll in $vehicle mode.',
         );
 
+        final offsetAtCancellation = scrollPosition.pixels;
+        final selectedAtCancellation = _selectedCount(tester);
+        expect(
+          selectedAtCancellation,
+          greaterThan(1),
+          reason: 'The first drag must select more than its starting package in $vehicle mode.',
+        );
+
         await firstGesture.cancel();
         for (var frame = 0; frame < 40; frame++) {
           await tester.pump(const Duration(milliseconds: 16));
         }
         await tester.pump();
+        expect(
+          scrollPosition.pixels,
+          closeTo(offsetAtCancellation, 0.5),
+          reason: 'The canceled session must stop auto-scroll before a new drag in $vehicle mode.',
+        );
         final selectedAfterCancellation = _selectedCount(tester);
         expect(
           selectedAfterCancellation,
-          greaterThan(1),
-          reason: 'The canceled session should retain only the packages selected before cancellation.',
+          selectedAtCancellation,
+          reason: 'The canceled session must not add stale selections before a new drag in $vehicle mode.',
         );
 
         // Start a fresh session at a deterministic, mounted package. This
