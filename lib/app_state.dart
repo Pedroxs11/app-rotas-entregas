@@ -172,7 +172,15 @@ class AppState extends ChangeNotifier {
    return _serializePackageMutation(()async{
    final defaults=vehicleType==VehicleType.car?carPhysicalZones:motorcyclePhysicalZones;
    // Accept values restored from forms or integrations with harmless whitespace.
-   final requested=requestedZones.map((zone)=>zone.trim()).where((zone)=>zone.isNotEmpty).toSet();
+   final normalizedRequestedZones=requestedZones.map((zone)=>zone.trim()).toList();
+   if(normalizedRequestedZones.any((zone)=>zone.isEmpty)){
+    throw ArgumentError.value(
+     requestedZones,
+     'zones',
+     'contém compartimento(s) vazio(s).',
+    );
+   }
+   final requested=normalizedRequestedZones.toSet();
    // Never silently discard an unknown or other-vehicle compartment from an
    // explicit save. Doing so could turn a mixed request into a destructive
    // partial configuration and clear packages from an otherwise active zone.
