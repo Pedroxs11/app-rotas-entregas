@@ -91,12 +91,6 @@ void main() {
         await tester.tap(find.byTooltip('Selecionar vários'));
         await tester.pumpAndSettle();
 
-        final scrollable = find
-            .descendant(
-              of: find.byType(CustomScrollView),
-              matching: find.byType(Scrollable),
-            )
-            .first;
         final selectAll = find.text('Selecionar lista');
         await tester.ensureVisible(selectAll);
         await tester.pumpAndSettle();
@@ -104,8 +98,11 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('1000 pacote(s) selecionado(s)'), findsOneWidget);
-        expect(store.saves, 0,
-            reason: 'Selecting the full list must not persist a load mutation.');
+        expect(
+          store.saves,
+          0,
+          reason: 'Selecting the full list must not persist a load mutation.',
+        );
 
         final compartment = find.text(targetLabel);
         await tester.ensureVisible(compartment);
@@ -125,15 +122,19 @@ void main() {
             (package) => package.physicalZone == targetZone,
           ),
           isTrue,
-          reason: 'Every package must be assigned to the selected $vehicle compartment.',
+          reason:
+              'Every package must be assigned to the selected $vehicle compartment.',
         );
         expect(store.items, hasLength(1000));
         expect(
           store.items.every((package) => package.physicalZone == targetZone),
           isTrue,
         );
-        expect(store.saves, 1,
-            reason: 'The full assignment must be committed in one save.');
+        expect(
+          store.saves,
+          1,
+          reason: 'The full assignment must be committed in one save.',
+        );
         expect(state.routeOptimized, isTrue);
         expect(find.text('0 pacote(s) selecionado(s)'), findsOneWidget);
         expect(tester.takeException(), isNull);
