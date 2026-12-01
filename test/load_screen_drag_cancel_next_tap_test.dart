@@ -1,0 +1,115 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:app_rotas_entregas/app_state.dart';
+import 'package:app_rotas_entregas/domain/models.dart';
+import 'package:app_rotas_entregas/screens/load_screen.dart';
+import 'package:app_rotas_entregas/services/package_store.dart';
+
+class _CanceledDragTapStore implements PackageStore {
+  _CanceledDragTapStore(this.items);
+
+  List<DeliveryPackage> items;
+
+  @override
+  Future<void> clear() async {
+    items = [];
+  }
+
+  @override
+  Future<List<DeliveryPackage>> load() async => [...items];
+
+  @override
+  Future<bool> loadRouteOptimized() async => true;
+
+  @override
+  Future<void> save(
+    List<DeliveryPackage> value, {
+    bool? routeOptimized,
+  }) async {
+    items = [...value];
+  }
+}
+
+DeliveryPackage _package(int number) => DeliveryPackage(
+      id: 'cancel-next-tap-$number',
+      scanNumber: number,
+      address: AddressData(
+        raw: 'Rua do Próximo Toque, $number',
+        street: 'Rua do Próximo Toque',
+        number: '$number',
+        city: 'São Paulo',
+        state: 'SP',
+        confidence: 1,
+        validation: ValidationStatus.confirmed,
+      ),
+      scannedAt: DateTime.utc(2026, 12, 1).add(Duration(minutes: number)),
+    );
+
+int _selectedCount(WidgetTester tester) {
+  final label = find.textContaining('pacote(s) selecionado(s)');
+  expect(label, findsOneWidget);
+  final data = tester.widget<Text>(label).data!;
+  return int.parse(data.split(' ').first);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'the first tap after canceling a long-press drag still selects its package for car and motorcycle',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      for (final vehicle in [VehicleType.car, VehicleType.motorcycle]) {
+        SharedPreferences.setMockInitialValues({
+          'load_vehicle_type': vehicle.name,
+        });
+        final store = _CanceledDragTapStore(
+          List.generate(3, (index) => _package(index + 1)),
+        );
+        final state = AppState(store: store);
+        await state.init();
+
+        await tester.pumpWidget(
+          MaterialApp(home: LoadScreen(state: state)),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Selecionar vários'));
+        await tester.pumpAndSettle();
+
+        final firstPackage = find.text('Pacote 01');
+        final secondPackage = find.text('Pacote 02');
+        expect(firstPackage, findsOneWidget);
+        expect(secondPackage, findsOneWidget);
+
+        final canceledGesture = await tester.startGesture(
+          tester.getCenter(firstPackage),
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(_selectedCount(tester), 1);
+
+        // Do not pump a frame between cancellation and the next tap: the
+        // canceled pointer must not leave a stale tap-suppression flag behind.
+        await canceledGesture.cancel();
+        await tester.tap(secondPackage);
+        await tester.pumpAndSettle();
+
+        expect(
+          _selectedCount(tester),
+          2,
+          reason: 'A fresh tap must select the second package after pointer cancellation in $vehicle mode.',
+        );
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        state.dispose();
+      }
+    },
+  );
+}
