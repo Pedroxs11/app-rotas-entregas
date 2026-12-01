@@ -55,7 +55,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'select all and assign 1000 packages without losing or duplicating any package for car and motorcycle',
+    'select all and assign 1000 packages without losing identity or load state for car and motorcycle',
     (tester) async {
       tester.view.physicalSize = const Size(400, 900);
       tester.view.devicePixelRatio = 1;
@@ -73,13 +73,19 @@ void main() {
         final targetLabel = vehicle == VehicleType.car
             ? 'PORTA-MALAS'
             : 'BAÚ TRASEIRO';
-        final store = _ThousandPackageStore(
-          List.generate(1000, (index) => _package(index + 1)),
+        final originalPackages = List.generate(
+          1000,
+          (index) => _package(index + 1),
         );
+        final expectedPackageIds =
+            originalPackages.map((package) => package.id).toSet();
+        final store = _ThousandPackageStore(originalPackages);
         final state = AppState(store: store);
         await state.init();
 
         expect(state.packages, hasLength(1000));
+        expect(state.packages.map((package) => package.id).toSet(),
+            expectedPackageIds);
         expect(state.routeOptimized, isTrue);
         expect(state.vehicleType, vehicle);
 
@@ -114,8 +120,9 @@ void main() {
         expect(state.packages, hasLength(1000));
         expect(
           state.packages.map((package) => package.id).toSet(),
-          hasLength(1000),
-          reason: 'Bulk assignment must preserve every unique package ID.',
+          expectedPackageIds,
+          reason:
+              'Bulk assignment must preserve the exact original package IDs.',
         );
         expect(
           state.packages.every(
@@ -126,6 +133,11 @@ void main() {
               'Every package must be assigned to the selected $vehicle compartment.',
         );
         expect(store.items, hasLength(1000));
+        expect(
+          store.items.map((package) => package.id).toSet(),
+          expectedPackageIds,
+          reason: 'The persisted load must retain every original package ID.',
+        );
         expect(
           store.items.every((package) => package.physicalZone == targetZone),
           isTrue,
@@ -139,9 +151,31 @@ void main() {
         expect(find.text('0 pacote(s) selecionado(s)'), findsOneWidget);
         expect(tester.takeException(), isNull);
 
+        // Rehydrate from the persisted store to verify that the assignment is
+        // not only visible in the current widget state but survives a restart.
+        final restoredState = AppState(store: store);
+        await restoredState.init();
+        expect(restoredState.vehicleType, vehicle);
+        expect(restoredState.activePhysicalZones, contains(targetZone));
+        expect(restoredState.routeOptimized, isTrue);
+        expect(restoredState.packages, hasLength(1000));
+        expect(
+          restoredState.packages.map((package) => package.id).toSet(),
+          expectedPackageIds,
+          reason: 'A restart must not lose or replace any package.',
+        );
+        expect(
+          restoredState.packages.every(
+            (package) => package.physicalZone == targetZone,
+          ),
+          isTrue,
+          reason: 'A restart must restore every package compartment.',
+        );
+
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
         state.dispose();
+        restoredState.dispose();
       }
     },
   );
