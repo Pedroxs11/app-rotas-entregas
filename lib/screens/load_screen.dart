@@ -765,6 +765,11 @@ class _LoadScreenState extends State<LoadScreen>{
           child: Listener(
             behavior: HitTestBehavior.translucent,
             onPointerDown: (event) {
+              // A completed long-press can leave tap suppression armed until
+              // the next frame. A new pointer is a distinct interaction, so
+              // it must not inherit the previous pointer's suppression.
+              if (_suppressNextTap) _suppressNextTap = false;
+
               final packageId = _mountedPackageIdAt(event.position);
               if (multiSelect &&
                   !_dragSelecting &&
