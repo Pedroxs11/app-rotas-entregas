@@ -1762,20 +1762,21 @@ class _LoadPackageSearchIndex {
     String Function(String) normalize,
     String Function(String) compact,
   ) {
+    final scanNumber = package.scanNumber;
     final label = package.label;
     final trackingCode = package.trackingCode ?? '';
     final recipient = package.recipient ?? '';
-    final formattedAddress = package.address.formatted;
-    final rawAddress = package.address.raw;
+    final address = package.address;
+    final formattedAddress = address.formatted;
+    final rawAddress = address.raw;
 
     String compacted(String value) => compact(normalize(value));
 
     return _LoadPackageSearchIndex(
-      label: label,
+      scanNumber: scanNumber,
       trackingCode: trackingCode,
       recipient: recipient,
-      formattedAddress: formattedAddress,
-      rawAddress: rawAddress,
+      address: address,
       normalizedLabel: normalize(label),
       compactLabel: compacted(label),
       compactTrackingCode: compacted(trackingCode),
@@ -1788,11 +1789,13 @@ class _LoadPackageSearchIndex {
     );
   }
 
-  final String label;
+  // AddressData is immutable. Retaining its identity lets cache validation
+  // avoid rebuilding AddressData.formatted for every package on every key.
+  // Replacing an address creates a new instance and invalidates this entry.
+  final int scanNumber;
   final String trackingCode;
   final String recipient;
-  final String formattedAddress;
-  final String rawAddress;
+  final AddressData address;
   final String normalizedLabel;
   final String compactLabel;
   final String compactTrackingCode;
@@ -1804,11 +1807,10 @@ class _LoadPackageSearchIndex {
   final String compactRawAddress;
 
   bool matchesPackage(DeliveryPackage package) =>
-      label == package.label &&
+      scanNumber == package.scanNumber &&
       trackingCode == (package.trackingCode ?? '') &&
       recipient == (package.recipient ?? '') &&
-      formattedAddress == package.address.formatted &&
-      rawAddress == package.address.raw;
+      identical(address, package.address);
 }
 
 class _LoadSearchQuery {
