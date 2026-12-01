@@ -198,4 +198,76 @@ void main() {
     },
   );
 
+  test(
+    'rejects foreign and unknown compartments without partially disabling the current load',
+    () async {
+      final scenarios = <({
+        VehicleType vehicle,
+        List<String> activeZones,
+        String assignedZone,
+        String preferenceKey,
+        List<String> invalidZones,
+      })>[
+        (
+          vehicle: VehicleType.car,
+          activeZones: ['Frente esquerda', 'Porta-malas'],
+          assignedZone: 'Porta-malas',
+          preferenceKey: 'load_zones_car',
+          invalidZones: ['Baú traseiro', 'Banco do passageiro'],
+        ),
+        (
+          vehicle: VehicleType.motorcycle,
+          activeZones: ['Baú traseiro', 'Bolsa lateral direita'],
+          assignedZone: 'Bolsa lateral direita',
+          preferenceKey: 'load_zones_motorcycle',
+          invalidZones: ['Porta-malas', 'Banco do passageiro'],
+        ),
+      ];
+
+      for (final scenario in scenarios) {
+        for (final invalidZone in scenario.invalidZones) {
+          SharedPreferences.setMockInitialValues({
+            'load_vehicle_type': scenario.vehicle.name,
+            scenario.preferenceKey: scenario.activeZones,
+          });
+          final store = _VehicleSettingsStore([
+            _package('active', 1, zone: scenario.assignedZone),
+          ]);
+          final state = AppState(store: store);
+
+          await state.init();
+          expect(state.startupError, isNull);
+          expect(state.activePhysicalZones, scenario.activeZones);
+
+          // The first requested compartment is valid, but the second belongs
+          // to another vehicle or is unknown. The whole request must fail
+          // before the currently occupied compartment can be disabled.
+          await expectLater(
+            state.setActivePhysicalZones([
+              scenario.activeZones.first,
+              invalidZone,
+            ]),
+            throwsA(isA<ArgumentError>()),
+          );
+
+          expect(state.activePhysicalZones, scenario.activeZones);
+          expect(state.packages.single.physicalZone, scenario.assignedZone);
+          expect(store.items.single.physicalZone, scenario.assignedZone);
+          expect(
+            store.saves,
+            0,
+            reason: 'An invalid configuration must not persist a partial load change.',
+          );
+
+          final preferences = await SharedPreferences.getInstance();
+          expect(
+            preferences.getStringList(scenario.preferenceKey),
+            scenario.activeZones,
+          );
+          state.dispose();
+        }
+      }
+    },
+  );
+
 }
