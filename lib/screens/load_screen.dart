@@ -1741,11 +1741,10 @@ class _LoadScreenState extends State<LoadScreen>{
 
 class _LoadPackageSearchIndex {
   _LoadPackageSearchIndex({
-    required this.label,
+    required this.scanNumber,
     required this.trackingCode,
     required this.recipient,
-    required this.formattedAddress,
-    required this.rawAddress,
+    required this.address,
     required this.normalizedLabel,
     required this.compactLabel,
     required this.compactTrackingCode,
