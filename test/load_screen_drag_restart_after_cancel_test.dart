@@ -124,7 +124,6 @@ void main() {
           await tester.pump(const Duration(milliseconds: 16));
         }
         await tester.pump();
-        final offsetAfterCancellation = scrollPosition.pixels;
         final selectedAfterCancellation = _selectedCount(tester);
         expect(
           selectedAfterCancellation,
