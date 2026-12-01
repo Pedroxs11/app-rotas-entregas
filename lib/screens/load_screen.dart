@@ -334,6 +334,26 @@ class _LoadScreenState extends State<LoadScreen>{
       }
     });
   }
+
+  // Lets the driver move an entire compartment in one operation, even when
+  // its package chips are paginated and only the first few are mounted.
+  void _toggleZoneSelection(List<DeliveryPackage> packages) {
+    if (!multiSelect ||
+        packages.isEmpty ||
+        _loadMutationInProgress ||
+        _vehicleSwitching) {
+      return;
+    }
+    final ids = packages.map((package) => package.id).toSet();
+    setState(() {
+      if (ids.every(selectedIds.contains)) {
+        selectedIds.removeAll(ids);
+      } else {
+        selectedIds.addAll(ids);
+      }
+    });
+  }
+
   void _registerTileBox(String id, RenderBox box, bool attached) {
     if (attached) {
       _mountedTileBoxes[id] = box;
@@ -1438,6 +1458,9 @@ class _LoadScreenState extends State<LoadScreen>{
   }) {
     final allPackages = group.allPackages;
     final packages = group.matchingPackages;
+    final zonePackageIds = packages.map((package) => package.id).toSet();
+    final zoneAllSelected = zonePackageIds.isNotEmpty &&
+        zonePackageIds.every(selectedIds.contains);
     final activeZone=multiSelect
         ?allPackages.any((package)=>selectedIds.contains(package.id))
         :selected!=null&&_isPackageInZone(selected, zone);
@@ -1576,6 +1599,37 @@ class _LoadScreenState extends State<LoadScreen>{
               ),
             ),
           ),
+          if (multiSelect && packages.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Semantics(
+                  key: ValueKey('load-zone-select-all-$zone'),
+                  container: true,
+                  label: zoneAllSelected
+                      ? 'Desmarcar ${packages.length} pacotes em $shortName'
+                      : 'Selecionar ${packages.length} pacotes em $shortName',
+                  button: true,
+                  onTap: () => _toggleZoneSelection(packages),
+                  child: ExcludeSemantics(
+                    child: TextButton.icon(
+                      onPressed: () => _toggleZoneSelection(packages),
+                      icon: Icon(
+                        zoneAllSelected ? Icons.deselect : Icons.select_all,
+                      ),
+                      label: Text(
+                        zoneAllSelected
+                            ? 'Desmarcar'
+                            : hasSearch
+                                ? 'Selecionar resultados'
+                                : 'Selecionar todos',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (packages.isNotEmpty) ...[
             const SizedBox(height: 6),
             Wrap(
