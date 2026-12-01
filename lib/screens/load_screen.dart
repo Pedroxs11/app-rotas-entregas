@@ -477,12 +477,24 @@ class _LoadScreenState extends State<LoadScreen>{
   }
 
   void _selectionPointerUp(int pointer) {
+    _finishSelectionPointer(pointer, suppressTap: true);
+  }
+
+  void _selectionPointerCancel(int pointer) {
+    // A canceled pointer cannot produce the tap that follows a completed
+    // long-press drag. Do not suppress the driver's next, separate tap.
+    _finishSelectionPointer(pointer, suppressTap: false);
+  }
+
+  void _finishSelectionPointer(
+    int pointer, {
+    required bool suppressTap,
+  }) {
     // The list can receive multiple simultaneous pointers. Only the pointer
     // that started the long-press selection may finish that drag session.
     if (_selectionPointerId != pointer) return;
     _selectionPointerId = null;
-    final wasDragging = _dragSelecting;
-    if (wasDragging) {
+    if (suppressTap && _dragSelecting) {
       _suppressNextTap = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _suppressNextTap = false;
@@ -768,7 +780,7 @@ class _LoadScreenState extends State<LoadScreen>{
               }
             },
             onPointerUp: (event) => _selectionPointerUp(event.pointer),
-            onPointerCancel: (event) => _selectionPointerUp(event.pointer),
+            onPointerCancel: (event) => _selectionPointerCancel(event.pointer),
             child: CustomScrollView(
               key: _scrollViewportKey,
               controller: _scrollController,
