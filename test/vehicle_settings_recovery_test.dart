@@ -270,4 +270,128 @@ void main() {
     },
   );
 
+
+  test(
+    'rejects disabling every compartment without changing the current load for car and motorcycle',
+    () async {
+      final scenarios = <({
+        VehicleType vehicle,
+        List<String> activeZones,
+        String assignedZone,
+        String preferenceKey,
+      })>[
+        (
+          vehicle: VehicleType.car,
+          activeZones: ['Frente esquerda', 'Porta-malas'],
+          assignedZone: 'Porta-malas',
+          preferenceKey: 'load_zones_car',
+        ),
+        (
+          vehicle: VehicleType.motorcycle,
+          activeZones: ['Baú traseiro', 'Bolsa lateral direita'],
+          assignedZone: 'Bolsa lateral direita',
+          preferenceKey: 'load_zones_motorcycle',
+        ),
+      ];
+
+      for (final scenario in scenarios) {
+        SharedPreferences.setMockInitialValues({
+          'load_vehicle_type': scenario.vehicle.name,
+          scenario.preferenceKey: scenario.activeZones,
+        });
+        final store = _VehicleSettingsStore([
+          _package('active', 1, zone: scenario.assignedZone),
+          _package(
+            'delivered',
+            2,
+            zone: scenario.assignedZone,
+            status: DeliveryStatus.delivered,
+          ),
+        ]);
+        final state = AppState(store: store);
+
+        await state.init();
+
+        await expectLater(
+          state.setActivePhysicalZones(const []),
+          throwsA(isA<ArgumentError>()),
+        );
+
+        expect(state.vehicleType, scenario.vehicle);
+        expect(state.activePhysicalZones, scenario.activeZones);
+        expect(
+          state.packages.map((package) => package.physicalZone).toList(),
+          [scenario.assignedZone, scenario.assignedZone],
+        );
+        expect(
+          store.items.map((package) => package.physicalZone).toList(),
+          [scenario.assignedZone, scenario.assignedZone],
+        );
+        expect(store.saves, 0);
+
+        final preferences = await SharedPreferences.getInstance();
+        expect(
+          preferences.getStringList(scenario.preferenceKey),
+          scenario.activeZones,
+        );
+        state.dispose();
+      }
+    },
+  );
+
+  test(
+    'normalizes duplicate compartment requests into canonical physical order without rewriting the load',
+    () async {
+      final scenarios = <({
+        VehicleType vehicle,
+        List<String> activeZones,
+        String assignedZone,
+        String preferenceKey,
+      })>[
+        (
+          vehicle: VehicleType.car,
+          activeZones: ['Frente esquerda', 'Porta-malas'],
+          assignedZone: 'Porta-malas',
+          preferenceKey: 'load_zones_car',
+        ),
+        (
+          vehicle: VehicleType.motorcycle,
+          activeZones: ['Baú traseiro', 'Bolsa lateral direita'],
+          assignedZone: 'Bolsa lateral direita',
+          preferenceKey: 'load_zones_motorcycle',
+        ),
+      ];
+
+      for (final scenario in scenarios) {
+        SharedPreferences.setMockInitialValues({
+          'load_vehicle_type': scenario.vehicle.name,
+          scenario.preferenceKey: scenario.activeZones,
+        });
+        final store = _VehicleSettingsStore([
+          _package('active', 1, zone: scenario.assignedZone),
+        ]);
+        final state = AppState(store: store);
+
+        await state.init();
+
+        await state.setActivePhysicalZones([
+          scenario.activeZones.last,
+          scenario.activeZones.first,
+          scenario.activeZones.last,
+        ]);
+
+        expect(state.activePhysicalZones, scenario.activeZones);
+        expect(state.packages.single.physicalZone, scenario.assignedZone);
+        expect(store.items.single.physicalZone, scenario.assignedZone);
+        expect(store.saves, 0);
+
+        final preferences = await SharedPreferences.getInstance();
+        expect(
+          preferences.getStringList(scenario.preferenceKey),
+          scenario.activeZones,
+        );
+        state.dispose();
+      }
+    },
+  );
 }
