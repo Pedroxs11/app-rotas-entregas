@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -17,6 +18,16 @@ class _CountingSqlitePackageStore implements PackageStore {
 
   final SqlitePackageStore inner;
   int saves = 0;
+  Completer<void>? _nextSave;
+
+  Future<void> waitForNextSave() {
+    if (_nextSave != null) {
+      throw StateError('A package save is already being observed.');
+    }
+    final completer = Completer<void>();
+    _nextSave = completer;
+    return completer.future;
+  }
 
   @override
   Future<void> clear() => inner.clear();
@@ -32,8 +43,20 @@ class _CountingSqlitePackageStore implements PackageStore {
     List<DeliveryPackage> value, {
     bool? routeOptimized,
   }) async {
-    saves++;
-    await inner.save(value, routeOptimized: routeOptimized);
+    try {
+      await inner.save(value, routeOptimized: routeOptimized);
+      saves++;
+      final waiter = _nextSave;
+      _nextSave = null;
+      if (waiter != null && !waiter.isCompleted) waiter.complete();
+    } catch (error, stackTrace) {
+      final waiter = _nextSave;
+      _nextSave = null;
+      if (waiter != null && !waiter.isCompleted) {
+        waiter.completeError(error, stackTrace);
+      }
+      rethrow;
+    }
   }
 
   Future<void> close() => inner.close();
@@ -62,6 +85,12 @@ DeliveryPackage _package(
       completedAt: delivered ? DateTime.utc(2026, 12, 1, 18) : null,
     );
 
+Future<void> _pumpUi(WidgetTester tester) async {
+  // Avoid waiting for indeterminate progress indicators while SQLite saves.
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 200));
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -78,9 +107,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final root = await Directory.systemTemp.createTemp(
-        'rotas-zone-bulk-selection-',
-      );
+      final root = (await tester.runAsync(
+        () => Directory.systemTemp.createTemp('rotas-zone-bulk-selection-'),
+      ))!;
 
       try {
         for (final vehicle in [VehicleType.car, VehicleType.motorcycle]) {
@@ -91,8 +120,12 @@ void main() {
           final vehicleDirectory = Directory(
             p.join(root.path, vehicle.name),
           );
-          await vehicleDirectory.create(recursive: true);
-          await databaseFactory.setDatabasesPath(vehicleDirectory.path);
+          await tester.runAsync(
+            () => vehicleDirectory.create(recursive: true),
+          );
+          await tester.runAsync(
+            () => databaseFactory.setDatabasesPath(vehicleDirectory.path),
+          );
 
           final store = _CountingSqlitePackageStore(SqlitePackageStore());
           SqlitePackageStore? reopenedStore;
@@ -117,12 +150,14 @@ void main() {
             final expectedIds =
                 originalPackages.map((package) => package.id).toSet();
 
-            await store.save(originalPackages, routeOptimized: true);
+            await tester.runAsync(
+              () => store.save(originalPackages, routeOptimized: true),
+            );
             // Ignore the seed write; the assertion below counts only UI actions.
             store.saves = 0;
 
             state = AppState(store: store);
-            await state.init();
+            await tester.runAsync(() => state!.init());
 
             expect(state.packages, hasLength(1001));
             expect(state.packages.map((package) => package.id).toSet(), expectedIds);
@@ -132,19 +167,19 @@ void main() {
             await tester.pumpWidget(
               MaterialApp(home: LoadScreen(state: state)),
             );
-            await tester.pumpAndSettle();
+            await _pumpUi(tester);
 
             await tester.tap(find.byTooltip('Selecionar vários'));
-            await tester.pumpAndSettle();
+            await _pumpUi(tester);
 
             final selectZone = find.byKey(
               ValueKey('load-zone-select-all-$sourceZone'),
             );
             await tester.ensureVisible(selectZone);
-            await tester.pumpAndSettle();
+            await _pumpUi(tester);
             expect(selectZone.hitTestable(), findsOneWidget);
             await tester.tap(selectZone);
-            await tester.pumpAndSettle();
+            await _pumpUi(tester);
 
             expect(find.text('1000 pacote(s) selecionado(s)'), findsOneWidget);
             expect(
@@ -157,10 +192,14 @@ void main() {
               ValueKey('load-zone-assignment-$targetZone'),
             );
             await tester.ensureVisible(targetCompartment);
-            await tester.pumpAndSettle();
+            await _pumpUi(tester);
             expect(targetCompartment.hitTestable(), findsOneWidget);
+            final assignmentSaved = store.waitForNextSave();
             await tester.tap(targetCompartment);
-            await tester.pumpAndSettle();
+            await tester.runAsync(
+              () => assignmentSaved.timeout(const Duration(seconds: 30)),
+            );
+            await _pumpUi(tester);
 
             expect(state.packages, hasLength(1001));
             expect(
@@ -194,14 +233,14 @@ void main() {
 
             // Close the real SQLite connection before restoring the route.
             await tester.pumpWidget(const SizedBox.shrink());
-            await tester.pumpAndSettle();
+            await _pumpUi(tester);
             state.dispose();
             state = null;
-            await store.close();
+            await tester.runAsync(() => store.close());
 
             reopenedStore = SqlitePackageStore();
             restoredState = AppState(store: reopenedStore);
-            await restoredState.init();
+            await tester.runAsync(() => restoredState!.init());
 
             expect(restoredState.startupError, isNull);
             expect(restoredState.vehicleType, vehicle);
@@ -230,14 +269,17 @@ void main() {
             );
           } finally {
             restoredState?.dispose();
-            await reopenedStore?.close();
+            if (reopenedStore != null) {
+              await tester.runAsync(() => reopenedStore!.close());
+            }
             state?.dispose();
-            await store.close();
+            await tester.runAsync(() => store.close());
           }
         }
       } finally {
-        await root.delete(recursive: true);
+        await tester.runAsync(() => root.delete(recursive: true));
       }
     },
+    timeout: const Timeout(Duration(minutes: 3)),
   );
 }
