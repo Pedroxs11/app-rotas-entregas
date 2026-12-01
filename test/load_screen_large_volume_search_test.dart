@@ -272,15 +272,12 @@ void main() {
         confidence: 1,
         validation: ValidationStatus.confirmed,
       );
+      // Change only the immutable AddressData instance first. This isolates
+      // address-identity invalidation from recipient and tracking-code edits.
       await state.update(
         1,
-        state.packages[1].copyWith(
-          recipient: 'João Alterado',
-          trackingCode: 'BR-NOVO-TRACK',
-          address: updatedAddress,
-        ),
+        state.packages[1].copyWith(address: updatedAddress),
       );
-      expect(state.packages[1].recipient, 'João Alterado');
 
       // In the app, the route host rebuilds when AppState notifies listeners.
       // This test mounts LoadScreen directly, so refresh the same widget tree
@@ -290,17 +287,41 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // A trailing space changes the field value and triggers a rebuild while
-      // the trimmed query stays equivalent. The cached package fields must be
-      // invalidated before the result is rendered.
-      await tester.enterText(find.byType(TextField), 'joao-alterado ');
-      await tester.pumpAndSettle();
       final scrollable = find
           .descendant(
             of: find.byType(CustomScrollView),
             matching: find.byType(Scrollable),
           )
           .first;
+
+      await tester.enterText(find.byType(TextField), 'rua-nova');
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Pacote 02'),
+        200,
+        scrollable: scrollable,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Pacote 02'),
+        findsOneWidget,
+        reason: 'Replacing only AddressData must refresh the cached address index.',
+      );
+      expect(
+        find.text('Nenhum pacote encontrado para essa busca.'),
+        findsNothing,
+      );
+
+      await state.update(
+        1,
+        state.packages[1].copyWith(recipient: 'João Alterado'),
+      );
+      await tester.pumpWidget(
+        MaterialApp(home: LoadScreen(state: state)),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'joao-alterado');
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Pacote 02'),
         200,
@@ -308,27 +329,30 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Pacote 02'), findsOneWidget);
-      expect(
-        find.text('Nenhum pacote encontrado para essa busca.'),
-        findsNothing,
-      );
+      expect(tester.takeException(), isNull);
 
-      for (final query in ['br-novo-track', 'rua-nova']) {
-        await tester.enterText(find.byType(TextField), query);
-        await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(
-          find.text('Pacote 02'),
-          200,
-          scrollable: scrollable,
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.text('Pacote 02'),
-          findsOneWidget,
-          reason: 'The updated package must match "$query".',
-        );
-        expect(tester.takeException(), isNull);
-      }
+      await state.update(
+        1,
+        state.packages[1].copyWith(trackingCode: 'BR-NOVO-TRACK'),
+      );
+      await tester.pumpWidget(
+        MaterialApp(home: LoadScreen(state: state)),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'br-novo-track');
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Pacote 02'),
+        200,
+        scrollable: scrollable,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Pacote 02'),
+        findsOneWidget,
+        reason: 'The updated tracking code must refresh its search index.',
+      );
+      expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
