@@ -408,4 +408,102 @@ void main() {
     },
   );
 
+
+  testWidgets(
+    'pointer cancellation stops active auto-scroll without stale selection for car and motorcycle',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      for (final vehicle in [VehicleType.car, VehicleType.motorcycle]) {
+        SharedPreferences.setMockInitialValues({
+          'load_vehicle_type': vehicle.name,
+        });
+        final store = _AutoScrollStore(
+          List.generate(1000, (index) => _package(index + 1)),
+        );
+        final state = AppState(store: store);
+        await state.init();
+
+        await tester.pumpWidget(
+          MaterialApp(home: LoadScreen(state: state)),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Selecionar vários'));
+        await tester.pumpAndSettle();
+
+        final scrollable = find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        ).first;
+        final scrollPosition =
+            tester.state<ScrollableState>(scrollable).position;
+        final firstPackage = find.text('Pacote 1');
+        scrollPosition.jumpTo(scrollPosition.minScrollExtent);
+        await tester.pumpAndSettle();
+        expect(firstPackage, findsOneWidget);
+        await tester.ensureVisible(firstPackage);
+        await tester.pumpAndSettle();
+
+        final viewport = tester.getRect(find.byType(CustomScrollView));
+        final gesture = await tester.startGesture(
+          tester.getCenter(firstPackage),
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
+
+        final offsetBeforeAutoScroll = scrollPosition.pixels;
+        await gesture.moveTo(
+          Offset(viewport.center.dx, viewport.bottom - 4),
+          timeStamp: const Duration(milliseconds: 700),
+        );
+        for (var frame = 0; frame < 30; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pump();
+
+        expect(
+          scrollPosition.pixels,
+          greaterThan(offsetBeforeAutoScroll),
+          reason: 'The lower edge must start auto-scroll in $vehicle mode.',
+        );
+
+        final offsetAtCancellation = scrollPosition.pixels;
+        final selectionLabel = find.textContaining(
+          'pacote(s) selecionado(s)',
+        );
+        final selectedBeforeCancellation = int.parse(
+          tester.widget<Text>(selectionLabel).data!.split(' ').first,
+        );
+
+        await gesture.cancel();
+        for (var frame = 0; frame < 60; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pump();
+
+        expect(
+          scrollPosition.pixels,
+          closeTo(offsetAtCancellation, 0.5),
+          reason: 'Pointer cancellation must stop the periodic auto-scroll in $vehicle mode.',
+        );
+        final selectedAfterCancellation = int.parse(
+          tester.widget<Text>(selectionLabel).data!.split(' ').first,
+        );
+        expect(
+          selectedAfterCancellation,
+          selectedBeforeCancellation,
+          reason: 'A cancelled drag must not add stale selections in $vehicle mode.',
+        );
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        state.dispose();
+      }
+    },
+  );
+
 }
