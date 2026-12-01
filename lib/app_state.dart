@@ -173,6 +173,18 @@ class AppState extends ChangeNotifier {
    final defaults=vehicleType==VehicleType.car?carPhysicalZones:motorcyclePhysicalZones;
    // Accept values restored from forms or integrations with harmless whitespace.
    final requested=requestedZones.map((zone)=>zone.trim()).where((zone)=>zone.isNotEmpty).toSet();
+   // Never silently discard an unknown or other-vehicle compartment from an
+   // explicit save. Doing so could turn a mixed request into a destructive
+   // partial configuration and clear packages from an otherwise active zone.
+   final invalidZones=requested.difference(defaults.toSet());
+   if(invalidZones.isNotEmpty){
+    final invalidLabels=invalidZones.toList()..sort();
+    throw ArgumentError.value(
+     invalidLabels,
+     'zones',
+     'contém compartimento(s) inválido(s) para o veículo selecionado.',
+    );
+   }
    // The visual diagram uses this order to preserve the real left/right sides.
    final cleaned=defaults.where(requested.contains).toList();
    if(cleaned.isEmpty)throw ArgumentError('Ative pelo menos um compartimento.');
