@@ -441,7 +441,14 @@ void main() {
         final scrollPosition =
             tester.state<ScrollableState>(scrollable).position;
         final firstPackage = find.text('Pacote 01');
-        scrollPosition.jumpTo(scrollPosition.minScrollExtent);
+        // Use the same lazy-list mounting strategy as the main drag test.
+        // Jumping directly to minScrollExtent can leave the first sliver child
+        // unmounted when the viewport contains the organizer header.
+        await tester.scrollUntilVisible(
+          firstPackage,
+          80,
+          scrollable: scrollable,
+        );
         await tester.pumpAndSettle();
         expect(firstPackage, findsOneWidget);
         await tester.ensureVisible(firstPackage);
