@@ -440,7 +440,7 @@ void main() {
         ).first;
         final scrollPosition =
             tester.state<ScrollableState>(scrollable).position;
-        final firstPackage = find.text('Pacote 1');
+        final firstPackage = find.text('Pacote 01');
         scrollPosition.jumpTo(scrollPosition.minScrollExtent);
         await tester.pumpAndSettle();
         expect(firstPackage, findsOneWidget);
