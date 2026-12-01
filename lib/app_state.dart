@@ -166,60 +166,63 @@ class AppState extends ChangeNotifier {
   });
  }
  Future<void> setActivePhysicalZones(List<String> zones) {
-  return _serializePackageMutation(()async{
-  final defaults=vehicleType==VehicleType.car?carPhysicalZones:motorcyclePhysicalZones;
-  // Accept values restored from forms or integrations with harmless whitespace.
-  final requested=zones.map((zone)=>zone.trim()).where((zone)=>zone.isNotEmpty).toSet();
-  // The visual diagram uses this order to preserve the real left/right sides.
-  final cleaned=defaults.where(requested.contains).toList();
-  if(cleaned.isEmpty)throw ArgumentError('Ative pelo menos um compartimento.');
-  final zonesUnchanged=cleaned.length==activePhysicalZones.length&&cleaned.every(activePhysicalZones.contains);
-  final knownZones=<String>{...carPhysicalZones,...motorcyclePhysicalZones};
-  final next=[...packages];
-  var packagesChanged=false;
-  for(var i=0;i<next.length;i++){
-   final p=next[i];
-   final rawZone=p.physicalZone;
-   if(p.status==DeliveryStatus.delivered||rawZone==null)continue;
-   final normalizedZone=rawZone.trim();
-   final belongsToDisabledZone=knownZones.contains(normalizedZone)&&
-       !cleaned.contains(normalizedZone);
-   if(normalizedZone.isEmpty||belongsToDisabledZone){
-    next[i]=p.copyWith(clearPhysicalZone:true);
-    packagesChanged=true;
-   }else if(normalizedZone!=rawZone){
-    next[i]=p.copyWith(physicalZone:normalizedZone);
-    packagesChanged=true;
+   // Keep the requested configuration stable while it waits behind another
+   // package mutation in the serialized queue.
+   final requestedZones=List<String>.of(zones);
+   return _serializePackageMutation(()async{
+   final defaults=vehicleType==VehicleType.car?carPhysicalZones:motorcyclePhysicalZones;
+   // Accept values restored from forms or integrations with harmless whitespace.
+   final requested=requestedZones.map((zone)=>zone.trim()).where((zone)=>zone.isNotEmpty).toSet();
+   // The visual diagram uses this order to preserve the real left/right sides.
+   final cleaned=defaults.where(requested.contains).toList();
+   if(cleaned.isEmpty)throw ArgumentError('Ative pelo menos um compartimento.');
+   final zonesUnchanged=cleaned.length==activePhysicalZones.length&&cleaned.every(activePhysicalZones.contains);
+   final knownZones=<String>{...carPhysicalZones,...motorcyclePhysicalZones};
+   final next=[...packages];
+   var packagesChanged=false;
+   for(var i=0;i<next.length;i++){
+    final p=next[i];
+    final rawZone=p.physicalZone;
+    if(p.status==DeliveryStatus.delivered||rawZone==null)continue;
+    final normalizedZone=rawZone.trim();
+    final belongsToDisabledZone=knownZones.contains(normalizedZone)&&
+        !cleaned.contains(normalizedZone);
+    if(normalizedZone.isEmpty||belongsToDisabledZone){
+     next[i]=p.copyWith(clearPhysicalZone:true);
+     packagesChanged=true;
+    }else if(normalizedZone!=rawZone){
+     next[i]=p.copyWith(physicalZone:normalizedZone);
+     packagesChanged=true;
+    }
    }
-  }
-  if(zonesUnchanged&&!packagesChanged)return;
-  final previousZones=[...activePhysicalZones];
-  final previousPackages=packages;
-  final prefs=await SharedPreferences.getInstance();
-  final previousPreference=prefs.get(_zonesPreferenceKey);
-  try{
-   if(!await prefs.setStringList(_zonesPreferenceKey,cleaned)){
-    throw StateError('Could not save vehicle compartments.');
-   }
-   if(packagesChanged){
-    await store.save(next,routeOptimized:routeOptimized);
-   }
-   activePhysicalZones=cleaned;
-   if(packagesChanged)packages=next;
-   notifyListeners();
-  }catch(error){
-   activePhysicalZones=previousZones;
-   packages=previousPackages;
+   if(zonesUnchanged&&!packagesChanged)return;
+   final previousZones=[...activePhysicalZones];
+   final previousPackages=packages;
+   final prefs=await SharedPreferences.getInstance();
+   final previousPreference=prefs.get(_zonesPreferenceKey);
    try{
-    await _restorePreferenceValue(prefs,_zonesPreferenceKey,previousPreference);
-   }catch(rollbackError){
-    debugPrint('Could not roll back compartment preference: $rollbackError');
+    if(!await prefs.setStringList(_zonesPreferenceKey,cleaned)){
+     throw StateError('Could not save vehicle compartments.');
+    }
+    if(packagesChanged){
+     await store.save(next,routeOptimized:routeOptimized);
+    }
+    activePhysicalZones=cleaned;
+    if(packagesChanged)packages=next;
+    notifyListeners();
+   }catch(error){
+    activePhysicalZones=previousZones;
+    packages=previousPackages;
+    try{
+     await _restorePreferenceValue(prefs,_zonesPreferenceKey,previousPreference);
+    }catch(rollbackError){
+     debugPrint('Could not roll back compartment preference: $rollbackError');
+    }
+    notifyListeners();
+    rethrow;
    }
-   notifyListeners();
-   rethrow;
-  }
- 
-  });
+  
+   });
  }
  final PackageStore store;final geocoder=NominatimGeocodingService();final routeEngine=RouteEngine();final CepService cepService=ViaCepService();late final PackageService packageService=PackageService(AddressParser());List<DeliveryPackage> packages=[];bool loading=true,locating=false,routeOptimized=false;String? startupError;int lastLocateAttempted=0,lastLocateSucceeded=0,lastLocateFailed=0;
  AppState({PackageStore? store}):store=store??MigratingPackageStore(primary:SqlitePackageStore(),legacy:LocalStore());
@@ -388,9 +391,13 @@ class AppState extends ChangeNotifier {
  }
  Future<void> removePackage(String packageId)async=>removePackages({packageId});
  Future<void> removePackages(Set<String> packageIds) {
+  // The mutation queue can delay this operation behind an in-flight SQLite
+  // write. Snapshot caller-owned collections before waiting so later UI
+  // changes cannot silently change which packages this operation targets.
+  final ids=Set<String>.of(packageIds);
   return _serializePackageMutation(() async {
-   if(packageIds.isEmpty)return;
-   final next=packages.where((p)=>!packageIds.contains(p.id)).toList();
+   if(ids.isEmpty)return;
+   final next=packages.where((p)=>!ids.contains(p.id)).toList();
    if(next.length==packages.length)return;
    await _persistPackageMutation(next,nextRouteOptimized:false);
   });
@@ -519,33 +526,35 @@ class AppState extends ChangeNotifier {
  bool _isPhysicalLoadActive(DeliveryStatus status)=>status==DeliveryStatus.pending||status==DeliveryStatus.current||status==DeliveryStatus.absent||status==DeliveryStatus.addressProblem;
  void _validatePhysicalPackageIds(Set<String> packageIds){final byId={for(final p in packages)p.id:p};final missing=packageIds.where((id)=>!byId.containsKey(id)).toList();if(missing.isNotEmpty)throw StateError('Pacote(s) não encontrado(s): ${missing.join(', ')}');final inactive=packageIds.where((id)=>!_isPhysicalLoadActive(byId[id]!.status)).toList();if(inactive.isNotEmpty)throw StateError('Pacote fora da rota ativa não pode ser reorganizado: ${inactive.join(', ')}');}
  Future<void> setPhysicalZones(Set<String> packageIds,String zone){
+  final ids=Set<String>.of(packageIds);
   return _serializePackageMutation(()async{
    if(!routeOptimized)throw StateError('Otimize a rota antes de organizar a carga.');
    final normalizedZone=zone.trim();
    if(!activePhysicalZones.contains(normalizedZone))throw ArgumentError.value(zone,'zone','posição física inválida');
-   if(packageIds.isEmpty)return;
-   _validatePhysicalPackageIds(packageIds);
+   if(ids.isEmpty)return;
+   _validatePhysicalPackageIds(ids);
    final current={for(final p in packages)p.id:p};
-   if(packageIds.every((id)=>current[id]!.physicalZone==normalizedZone))return;
+   if(ids.every((id)=>current[id]!.physicalZone==normalizedZone))return;
    final next=[...packages];
    for(var i=0;i<next.length;i++){
     final p=next[i];
-    if(packageIds.contains(p.id))next[i]=p.copyWith(physicalZone:normalizedZone);
+    if(ids.contains(p.id))next[i]=p.copyWith(physicalZone:normalizedZone);
    }
    await _persistPackageMutation(next);
   });
  }
  Future<void> clearPhysicalZones(Set<String> packageIds){
+  final ids=Set<String>.of(packageIds);
   return _serializePackageMutation(()async{
    if(!routeOptimized)throw StateError('Otimize a rota antes de organizar a carga.');
-   if(packageIds.isEmpty)return;
-   _validatePhysicalPackageIds(packageIds);
+   if(ids.isEmpty)return;
+   _validatePhysicalPackageIds(ids);
    final current={for(final p in packages)p.id:p};
-   if(packageIds.every((id)=>current[id]!.physicalZone==null||current[id]!.physicalZone!.isEmpty))return;
+   if(ids.every((id)=>current[id]!.physicalZone==null||current[id]!.physicalZone!.isEmpty))return;
    final next=[...packages];
    for(var i=0;i<next.length;i++){
     final p=next[i];
-    if(packageIds.contains(p.id))next[i]=p.copyWith(clearPhysicalZone:true);
+    if(ids.contains(p.id))next[i]=p.copyWith(clearPhysicalZone:true);
    }
    await _persistPackageMutation(next);
   });
