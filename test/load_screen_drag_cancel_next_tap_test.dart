@@ -60,7 +60,7 @@ void main() {
   testWidgets(
     'the first tap after canceling a long-press drag still selects its package for car and motorcycle',
     (tester) async {
-      tester.view.physicalSize = const Size(400, 1200);
+      tester.view.physicalSize = const Size(360, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -82,8 +82,31 @@ void main() {
         await tester.tap(find.byTooltip('Selecionar vários'));
         await tester.pumpAndSettle();
 
+        // The vehicle diagram and search controls precede the lazy package
+        // sliver. Mount both rows explicitly before using their text finders;
+        // a tall test surface does not guarantee that lazy children exist.
+        final scrollable = find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        ).first;
         final firstPackage = find.text('Pacote 01');
+        await tester.scrollUntilVisible(
+          firstPackage,
+          80,
+          scrollable: scrollable,
+        );
+        await tester.ensureVisible(firstPackage);
+        await tester.pumpAndSettle();
+
         final secondPackage = find.text('Pacote 02');
+        await tester.scrollUntilVisible(
+          secondPackage,
+          80,
+          scrollable: scrollable,
+        );
+        await tester.ensureVisible(secondPackage);
+        await tester.pumpAndSettle();
+
         expect(firstPackage, findsOneWidget);
         expect(secondPackage, findsOneWidget);
 
