@@ -1499,6 +1499,26 @@ class _LoadScreenState extends State<LoadScreen>{
     _=>zone.toUpperCase(),
   };
 
+  // Keep the physical meaning visible in each compartment, not only in the
+  // configuration dialog. In Brazil the left-front seat is the driver's seat.
+  String _zonePositionHint(String zone) {
+    if (zone == 'Frente esquerda') return 'MOTORISTA';
+    if (zone == 'Frente direita') return 'PASSAGEIRO';
+    if (zone == 'Traseira esquerda' || zone == 'Traseira direita') {
+      return 'BANCO TRASEIRO';
+    }
+    if (zone == 'Porta-malas' || zone == 'Baú traseiro') return 'BAGAGEM';
+    if (zone == 'Bolsa lateral esquerda') return 'LADO ESQUERDO';
+    if (zone == 'Bolsa lateral direita') return 'LADO DIREITO';
+    if (zone == 'Mochila de entrega') return 'MOCHILA';
+    return '';
+  }
+
+  IconData _zoneIcon(String zone) =>
+      zone.startsWith('Frente') || zone.startsWith('Traseira')
+          ? Icons.event_seat
+          : Icons.work_outline;
+
   String _packageSemanticsLabel(DeliveryPackage package) {
     final parts = <String>[package.label];
     final recipient = package.recipient?.trim();
@@ -1537,6 +1557,7 @@ class _LoadScreenState extends State<LoadScreen>{
         :selected!=null&&_isPackageInZone(selected, zone);
     final highlighted=selected!=null||selectedIds.isNotEmpty;
     final selectedCount = multiSelect ? selectedIds.length : selected == null ? 0 : 1;
+    final positionHint = _zonePositionHint(zone);
     final packageCountLabel = allPackages.length == 1
         ? '1 pacote posicionado'
         : '${allPackages.length} pacotes posicionados';
@@ -1607,6 +1628,7 @@ class _LoadScreenState extends State<LoadScreen>{
             container: true,
             label: [
               'Compartimento $shortName',
+              if (positionHint.isNotEmpty) 'Posição $positionHint',
               packageCountLabel,
               if (searchStatusLabel != null) searchStatusLabel,
               assignmentActionLabel,
@@ -1627,14 +1649,45 @@ class _LoadScreenState extends State<LoadScreen>{
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
+                              Icon(
+                                _zoneIcon(zone),
+                                size: 17,
+                                color: activeZone
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 5),
                               Expanded(
-                                child: Text(
-                                  shortName,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12,
-                                  ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      shortName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    if (positionHint.isNotEmpty)
+                                      Text(
+                                        positionHint,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 9,
+                                          letterSpacing: .45,
+                                          fontWeight: FontWeight.w700,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
                               if (allPackages.isNotEmpty)
