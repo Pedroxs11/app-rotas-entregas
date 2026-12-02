@@ -106,7 +106,6 @@ void main(){
 
   test('scanner keeps all 600 organized packages in place for car and motorcycle', () async {
     for (final vehicle in [VehicleType.car, VehicleType.motorcycle]) {
-      final vehicleName = vehicle.name;
       final targetZone = vehicle == VehicleType.car
           ? 'Porta-malas'
           : 'Baú traseiro';
@@ -211,6 +210,7 @@ void main(){
 
   test('structured CSV import preserves 600 organized packages for car and motorcycle', () async {
     for (final vehicle in [VehicleType.car, VehicleType.motorcycle]) {
+      final vehicleName = vehicle.name;
       final targetZone = vehicle == VehicleType.car
           ? 'Porta-malas'
           : 'Baú traseiro';
