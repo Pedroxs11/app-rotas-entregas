@@ -521,8 +521,12 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: LoadScreen(state: state)));
       await tester.pumpAndSettle();
 
+      final motorcycleDiagram = find.byKey(
+        const ValueKey('motorcycle-load-diagram'),
+      );
+      expect(motorcycleDiagram, findsOneWidget);
       final bagCenter = tester.getCenter(find.text(label));
-      final motorcycleCenter = tester.getCenter(find.byIcon(Icons.two_wheeler));
+      final motorcycleCenter = tester.getCenter(motorcycleDiagram);
       if (isLeft) {
         expect(bagCenter.dx, lessThan(motorcycleCenter.dx));
       } else {
