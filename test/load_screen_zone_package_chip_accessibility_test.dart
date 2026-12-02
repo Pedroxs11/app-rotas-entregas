@@ -91,18 +91,22 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final chipNode = find.byKey(
+        final chipKey = find.byKey(
           ValueKey('load-zone-package-${package.id}'),
         );
-        expect(chipNode, findsOneWidget);
+        expect(chipKey, findsOneWidget);
 
         final chip = find.byType(InputChip);
         expect(chip, findsOneWidget);
         // The compartment diagram is inside a scrollable. Bring the chip into
-        // the visible viewport before asking Flutter for its semantics node.
-        await tester.ensureVisible(chipNode);
+        // the visible viewport before querying the exposed semantics tree.
+        await tester.ensureVisible(chipKey);
         await tester.pumpAndSettle();
 
+        final chipNode = find.bySemanticsLabel(
+          RegExp('Pacote 01.*Destinatário Ana Souza.*Código de rastreio BR123456789'),
+        );
+        expect(chipNode, findsOneWidget);
         var data = tester.getSemantics(chipNode).getSemanticsData();
         expect(data.label, contains('Pacote 01'));
         expect(data.label, contains('Destinatário Ana Souza'));
