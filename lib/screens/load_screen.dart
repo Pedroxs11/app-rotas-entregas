@@ -1405,16 +1405,22 @@ class _LoadScreenState extends State<LoadScreen>{
       ],
     );
 
-    return SizedBox(
-      width:double.infinity,
-      child:CustomPaint(
-        painter:_CarSilhouettePainter(
-          fill:colors.surfaceContainerLow,
-          outline:colors.outline,
-          glass:colors.surfaceContainerHighest,
-          tire:colors.onSurface.withValues(alpha:.72),
-        ),
-        child:Padding(
+    return Semantics(
+      key: const ValueKey('car-load-diagram'),
+      container: true,
+      image: true,
+      label:
+          'Carro visto de cima. A frente fica na parte superior, o para-brisa indica a dianteira e o porta-malas fica na traseira.',
+      child: SizedBox(
+        width:double.infinity,
+        child:CustomPaint(
+          painter:_CarSilhouettePainter(
+            fill:colors.surfaceContainerLow,
+            outline:colors.outline,
+            glass:colors.surfaceContainerHighest,
+            tire:colors.onSurface.withValues(alpha:.72),
+          ),
+          child:Padding(
           padding:const EdgeInsets.fromLTRB(28,20,28,22),
           child:Column(children:[
             const SizedBox(height:8),
@@ -1463,6 +1469,7 @@ class _LoadScreenState extends State<LoadScreen>{
             const SizedBox(height:8),
             const Text('Toque em um compartimento para guardar os pacotes selecionados.',textAlign:TextAlign.center),
           ]),
+          ),
         ),
       ),
     );
