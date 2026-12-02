@@ -208,8 +208,7 @@ void main() {
           .where(
             (call) =>
                 call.method == 'HapticFeedback.vibrate' &&
-                (call.arguments as Map<dynamic, dynamic>)['type'] ==
-                    'selection',
+                call.arguments == 'selection',
           )
           .length;
 
