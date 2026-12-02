@@ -1408,6 +1408,7 @@ class _LoadScreenState extends State<LoadScreen>{
     return Semantics(
       key: const ValueKey('car-load-diagram'),
       container: true,
+      explicitChildNodes: true,
       image: true,
       label:
           'Carro visto de cima. A frente fica na parte superior, o para-brisa indica a dianteira e o porta-malas fica na traseira.',
