@@ -207,4 +207,69 @@ void main(){
     expect(store.saves,3);
   });
 
+
+  test('structured CSV import preserves 600 organized packages for car and motorcycle', () async {
+    for (final vehicle in [VehicleType.car, VehicleType.motorcycle]) {
+      final targetZone = vehicle == VehicleType.car
+          ? 'Porta-malas'
+          : 'Baú traseiro';
+      SharedPreferences.setMockInitialValues({
+        'load_vehicle_type': vehicle.name,
+      });
+
+      final store = BulkStore(
+        List.generate(
+          600,
+          (index) => _existing(
+            'csv-organized-' + vehicle.name + '-' + index.toString(),
+            index + 1,
+            zone: targetZone,
+          ),
+        ),
+        optimized: true,
+      );
+      final state = AppState(store: store);
+      await state.init();
+
+      const csv = 'codigo_entrega,nome,logradouro,numero,bairro,cidade,uf,cep,latitude,longitude\n'
+          'CSV-001,Padaria Central,Rua das Flores,123,Centro,São Paulo,SP,01000-000,-23.5505,-46.6333\n'
+          'CSV-002,Mercado do Bairro,Avenida Central,456,Vila Nova,São Paulo,SP,02000-000,-23.5605,-46.6433';
+
+      final count = await state.addManyFromText(csv);
+
+      expect(count, 2);
+      expect(state.packages, hasLength(602));
+      expect(state.routeOptimized, isFalse);
+      expect(
+        state.packages
+            .where((package) => package.id.startsWith('csv-organized-'))
+            .every((package) => package.physicalZone == targetZone),
+        isTrue,
+        reason: 'CSV import must preserve the existing vehicle load.',
+      );
+
+      final imported = state.packages
+          .where((package) => package.trackingCode?.startsWith('CSV-') == true)
+          .toList(growable: false);
+      expect(imported, hasLength(2));
+      expect(imported.first.recipient, 'Padaria Central');
+      expect(imported.first.address.street, 'Rua das Flores');
+      expect(imported.first.address.number, '123');
+      expect(imported.first.address.neighborhood, 'Centro');
+      expect(imported.first.address.city, 'São Paulo');
+      expect(imported.first.address.state, 'SP');
+      expect(imported.first.address.cep, '01000-000');
+      expect(imported.first.address.latitude, -23.5505);
+      expect(imported.first.address.longitude, -46.6333);
+      expect(imported.every((package) => package.address.validation == ValidationStatus.confirmed), isTrue);
+      expect(imported.every((package) => package.physicalZone == null), isTrue);
+      expect(store.saves, 1);
+
+      expect(await state.addManyFromText(csv), 0);
+      expect(state.packages, hasLength(602));
+      expect(store.saves, 1);
+      state.dispose();
+    }
+  });
+
 }

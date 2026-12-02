@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'domain/models.dart';
-import 'services/address_parser.dart';import 'services/package_service.dart';import 'services/local_store.dart';import 'services/package_store.dart';import 'services/sqlite_package_store.dart';import 'services/migrating_package_store.dart';import 'services/nominatim_geocoding_service.dart';import 'services/route_engine.dart';import 'services/cep_service.dart';import 'services/bounded_async.dart';
+import 'services/address_parser.dart';import 'services/package_service.dart';import 'services/local_store.dart';import 'services/package_store.dart';import 'services/sqlite_package_store.dart';import 'services/migrating_package_store.dart';import 'services/nominatim_geocoding_service.dart';import 'services/route_engine.dart';import 'services/cep_service.dart';import 'services/bounded_async.dart';import 'services/structured_address_importer.dart';
 enum VehicleType { car, motorcycle }
 
 class AppState extends ChangeNotifier {
@@ -244,7 +244,7 @@ class AppState extends ChangeNotifier {
   
    });
  }
- final PackageStore store;final geocoder=NominatimGeocodingService();final routeEngine=RouteEngine();final CepService cepService=ViaCepService();late final PackageService packageService=PackageService(AddressParser());List<DeliveryPackage> packages=[];bool loading=true,locating=false,routeOptimized=false;String? startupError;int lastLocateAttempted=0,lastLocateSucceeded=0,lastLocateFailed=0;
+ final PackageStore store;final geocoder=NominatimGeocodingService();final routeEngine=RouteEngine();final CepService cepService=ViaCepService();late final PackageService packageService=PackageService(AddressParser());final StructuredAddressImporter structuredAddressImporter=StructuredAddressImporter();List<DeliveryPackage> packages=[];bool loading=true,locating=false,routeOptimized=false;String? startupError;int lastLocateAttempted=0,lastLocateSucceeded=0,lastLocateFailed=0;
  AppState({PackageStore? store}):store=store??MigratingPackageStore(primary:SqlitePackageStore(),legacy:LocalStore());
  int get reviewCount=>packages.where((p)=>p.status!=DeliveryStatus.delivered&&p.address.validation!=ValidationStatus.confirmed).length;int get deliveredCount=>packages.where((p)=>p.status==DeliveryStatus.delivered).length;int get locatedCount=>packages.where((p)=>p.status!=DeliveryStatus.delivered&&p.address.latitude!=null&&p.address.longitude!=null).length;int get retryCount=>packages.where((p)=>p.status==DeliveryStatus.absent||p.status==DeliveryStatus.addressProblem||p.status==DeliveryStatus.skipped).length;
  bool _reconcileLoadedPhysicalZones(){
@@ -321,27 +321,63 @@ class AppState extends ChangeNotifier {
   return packages.firstWhere((p)=>p.id==saved.id,orElse:()=>saved);
  }
  Future<int> addManyFromText(String text)async{
-  final lines=text.split(RegExp(r'\r?\n')).map((e)=>e.trim()).where((e)=>e.isNotEmpty).toList();
-  final candidateLines=<String>[];
-  final candidateAddresses=<AddressData>[];
+  final structuredRows=structuredAddressImporter.parse(text);
+  final candidateRows=<_BulkImportCandidate>[];
   final provisional=[...packages];
-  for(final line in lines){
-   try{
-    final parsed=packageService.fromOcr(line,provisional);
-    provisional.add(parsed);
-    candidateLines.add(line);
-    candidateAddresses.add(parsed.address);
-   }catch(_){ }
+  if(structuredRows!=null){
+   // CSV/TSV exports have named columns. Read each field by its header rather
+   // than treating a whole spreadsheet row as one OCR address string.
+   for(final row in structuredRows){
+    try{
+     final parsed=packageService.fromOcr(
+      row.raw,
+      provisional,
+      trackingCode:row.trackingCode,
+     ).copyWith(
+      address:row.address,
+      recipient:row.recipient,
+     );
+     provisional.add(parsed);
+     candidateRows.add(_BulkImportCandidate(
+      raw:row.raw,
+      address:row.address,
+      trackingCode:row.trackingCode,
+      recipient:row.recipient,
+     ));
+    }catch(_){ }
+   }
+  }else{
+   final lines=text.split(RegExp(r'\r?\n')).map((e)=>e.trim()).where((e)=>e.isNotEmpty).toList();
+   for(final line in lines){
+    try{
+     final parsed=packageService.fromOcr(line,provisional);
+     provisional.add(parsed);
+     candidateRows.add(_BulkImportCandidate(raw:line,address:parsed.address));
+    }catch(_){ }
+   }
   }
-  if(candidateLines.isEmpty)return 0;
-  final enriched=await mapBounded(candidateAddresses,(address)=>_enrichCep(address),concurrency:4);
+  if(candidateRows.isEmpty)return 0;
+  final enriched=await mapBounded(candidateRows,(candidate){
+   final address=candidate.address;
+   // Coordinates supplied by a structured export already identify the point
+   // of interest; do not replace its address fields with CEP data.
+   if(address.latitude!=null&&address.longitude!=null)return address;
+   return _enrichCep(address);
+  },concurrency:4);
   var addedCount=0;
   await _serializePackageMutation(()async{
    final next=[...packages];
-   for(var i=0;i<candidateLines.length;i++){
+   for(var i=0;i<candidateRows.length;i++){
     try{
-     final parsed=packageService.fromOcr(candidateLines[i],next)
-         .copyWith(address:enriched[i]);
+     final candidate=candidateRows[i];
+     final parsed=packageService.fromOcr(
+      candidate.raw,
+      next,
+      trackingCode:candidate.trackingCode,
+     ).copyWith(
+      address:enriched[i],
+      recipient:candidate.recipient,
+     );
      next.add(parsed);
      addedCount++;
     }catch(_){ }
@@ -628,4 +664,16 @@ class AppState extends ChangeNotifier {
    rethrow;
   }
  }
+}
+class _BulkImportCandidate {
+ final String raw;
+ final AddressData address;
+ final String? trackingCode;
+ final String? recipient;
+ const _BulkImportCandidate({
+  required this.raw,
+  required this.address,
+  this.trackingCode,
+  this.recipient,
+ });
 }
