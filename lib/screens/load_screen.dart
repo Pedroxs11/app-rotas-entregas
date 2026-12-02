@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import '../app_state.dart';
@@ -366,27 +367,44 @@ class _LoadScreenState extends State<LoadScreen>{
     // LongPressStartDetails does not expose its pointer id. The ancestor
     // Listener reserves the first pointer's package, so a second finger's
     // long press cannot replace the active selection anchor.
-    if (!multiSelect ||
-        _selectionPointerId == null ||
+    if (_selectionPointerId == null ||
         _selectionPointerPackageId != packageId ||
-        _dragSelecting) {
+        _dragSelecting ||
+        _loadMutationInProgress ||
+        _vehicleSwitching) {
       return;
     }
+
     _dragSelectionGeneration++;
     _dragSelectionPackages = _visibleRoute;
     _dragSelectionIndexById.clear();
     for (var index = 0; index < _dragSelectionPackages.length; index++) {
       _dragSelectionIndexById[_dragSelectionPackages[index].id] = index;
     }
+
     _selectionStartPackageId =
         _dragSelectionIndexById.containsKey(packageId) ? packageId : null;
+    if (_selectionStartPackageId == null) return;
+
     _lastSelectionPointer = pos;
-    _lastSelectionIndex = _selectionStartPackageId == null
-        ? null
-        : _dragSelectionIndexById[_selectionStartPackageId!];
-    _dragSelecting = _selectionStartPackageId != null;
-    if (_dragSelecting && !selectedIds.contains(_selectionStartPackageId)) {
-      setState(() => selectedIds.add(_selectionStartPackageId!));
+    _lastSelectionIndex = _dragSelectionIndexById[packageId];
+    _dragSelecting = true;
+
+    if (!multiSelect) {
+      // Keep a package that was already selected with a normal tap. Holding
+      // another package upgrades that single selection instead of discarding it.
+      final previousSingleSelection = selectedId;
+      setState(() {
+        multiSelect = true;
+        if (previousSingleSelection != null &&
+            _dragSelectionIndexById.containsKey(previousSingleSelection)) {
+          selectedIds.add(previousSingleSelection);
+        }
+        selectedId = null;
+        selectedIds.add(packageId);
+      });
+    } else if (!selectedIds.contains(packageId)) {
+      setState(() => selectedIds.add(packageId));
     }
   }
 
@@ -758,15 +776,15 @@ class _LoadScreenState extends State<LoadScreen>{
                               ? (multiSelect
                                   ? 'Selecione pacotes e toque no compartimento.'
                                   : selected == null
-                                      ? 'Escolha um pacote e depois o compartimento.'
-                                      : 'Toque no compartimento para guardar o pacote.')
+                                      ? 'Escolha um pacote e depois o compartimento. Segure por 1 s para selecionar vários.'
+                                      : 'Toque no compartimento para guardar o pacote. Segure outro por 1 s para adicionar.')
                               : (multiSelect
                                   ? 'Toque para marcar; mantenha pressionado e arraste para selecionar vários. Depois toque no compartimento para guardar todos.'
                                   : (selected == null
                                       ? (_isMoto
-                                          ? 'Toque em um pacote e depois no baú, bolsa ou mochila.'
-                                          : 'Toque em um pacote e depois na área do carro onde ele ficará.')
-                                      : 'Pacote ${selected.scanNumber.toString().padLeft(2, '0')} selecionado. Agora toque no compartimento do veículo.')),
+                                          ? 'Toque em um pacote e depois no baú, bolsa ou mochila. Mantenha pressionado por 1 segundo para selecionar vários.'
+                                          : 'Toque em um pacote e depois na área do carro onde ele ficará. Mantenha pressionado por 1 segundo para selecionar vários.')
+                                      : 'Pacote ${selected.scanNumber.toString().padLeft(2, '0')} selecionado. Agora toque no compartimento do veículo. Mantenha outro pacote pressionado por 1 segundo para selecionar vários.')),
                           maxLines: compactViewport ? 2 : null,
                           overflow: compactViewport
                               ? TextOverflow.ellipsis
@@ -791,8 +809,10 @@ class _LoadScreenState extends State<LoadScreen>{
               if (_suppressNextTap) _suppressNextTap = false;
 
               final packageId = _mountedPackageIdAt(event.position);
-              if (multiSelect &&
-                  !_dragSelecting &&
+              // Reserve the package even before multi-select is active. A
+              // one-second hold promotes the current single selection to
+              // multi-select; ordinary taps and scroll gestures remain unchanged.
+              if (!_dragSelecting &&
                   _selectionPointerId == null &&
                   packageId != null) {
                 _selectionPointerId = event.pointer;
@@ -1747,16 +1767,25 @@ class _LoadScreenState extends State<LoadScreen>{
       label: _packageSemanticsLabel(p),
       hint: multiSelect
           ? 'Toque para marcar ou desmarcar este pacote. Mantenha pressionado e arraste para selecionar vários.'
-          : 'Toque para selecionar este pacote e depois escolha um compartimento.',
+          : 'Toque para selecionar este pacote. Mantenha pressionado por 1 segundo para selecionar vários.',
       button: true,
       selected: selected,
       onTap: () => _togglePackage(p.id),
       child: ExcludeSemantics(
-        child: GestureDetector(
+        child: RawGestureDetector(
           behavior: HitTestBehavior.translucent,
-          onLongPressStart: multiSelect
-              ? (details) => _selectionPointerDown(details.globalPosition, p.id)
-              : null,
+          gestures: <Type, GestureRecognizerFactory>{
+            LongPressGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+              () => LongPressGestureRecognizer(
+                duration: const Duration(seconds: 1),
+              ),
+              (recognizer) {
+                recognizer.onLongPressStart = (details) =>
+                    _selectionPointerDown(details.globalPosition, p.id);
+              },
+            ),
+          },
           // Pointer movement is handled once by the ancestor Listener so long
           // drags do not run the same hit-test twice for every movement event.
           child: _TrackedPackageTile(
