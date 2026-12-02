@@ -37,13 +37,22 @@ class StructuredAddressImporter {
         .toList(growable: false);
     final columns = _Columns.fromHeaders(headers);
 
-    if (columns.street == null && columns.fullAddress == null) return null;
+    final hasCoordinateColumns =
+        columns.latitude != null && columns.longitude != null;
+    // OSM points of interest often have a reliable map pin but no mapped
+    // street address. A named establishment with coordinates is still a
+    // usable delivery destination, so allow that structured shape as well.
+    if (columns.street == null &&
+        columns.fullAddress == null &&
+        !(columns.recipient != null && hasCoordinateColumns)) {
+      return null;
+    }
     final hasAddressContext = columns.number != null ||
         columns.neighborhood != null ||
         columns.city != null ||
         columns.state != null ||
         columns.cep != null ||
-        (columns.latitude != null && columns.longitude != null);
+        hasCoordinateColumns;
     if (columns.street != null &&
         !hasAddressContext &&
         columns.fullAddress == null) {
@@ -62,7 +71,15 @@ class StructuredAddressImporter {
 
       final street = _value(cells, columns.street);
       final fullAddress = _value(cells, columns.fullAddress);
-      if (street.isEmpty && fullAddress.isEmpty) continue;
+      final latitude = _coordinate(_value(cells, columns.latitude), -90, 90);
+      final longitude = _coordinate(_value(cells, columns.longitude), -180, 180);
+      final recipient = _nullable(_value(cells, columns.recipient));
+      final hasCoordinates = latitude != null && longitude != null;
+      if (street.isEmpty &&
+          fullAddress.isEmpty &&
+          !(recipient != null && hasCoordinates)) {
+        continue;
+      }
 
       final explicitNumber = _normalizeNumber(_value(cells, columns.number));
       final neighborhood = _nullable(_value(cells, columns.neighborhood));
@@ -70,12 +87,11 @@ class StructuredAddressImporter {
       final state = _nullable(_value(cells, columns.state));
       final cep = _normalizeCep(_value(cells, columns.cep));
       final complement = _nullable(_value(cells, columns.complement));
-      final latitude = _coordinate(_value(cells, columns.latitude), -90, 90);
-      final longitude = _coordinate(_value(cells, columns.longitude), -180, 180);
-      final recipient = _nullable(_value(cells, columns.recipient));
       final trackingCode = _nullable(_value(cells, columns.trackingCode));
 
-      final fallback = street.isEmpty ? _fallbackParser.parse(fullAddress) : null;
+      final fallback = street.isEmpty && fullAddress.isNotEmpty
+          ? _fallbackParser.parse(fullAddress)
+          : null;
       final resolvedStreet = _nullable(street) ?? fallback?.street;
       final number = explicitNumber ?? fallback?.number;
       final resolvedNeighborhood = neighborhood ?? fallback?.neighborhood;
@@ -83,7 +99,7 @@ class StructuredAddressImporter {
       final resolvedState = state ?? fallback?.state;
       final resolvedCep = cep ?? fallback?.cep;
       final resolvedComplement = complement ?? fallback?.complement;
-      final raw = [
+      final formattedAddress = [
         resolvedStreet,
         number,
         resolvedComplement,
@@ -92,9 +108,20 @@ class StructuredAddressImporter {
         resolvedState,
         resolvedCep,
       ].whereType<String>().where((part) => part.isNotEmpty).join(', ');
-      if (resolvedStreet == null || resolvedStreet.isEmpty) continue;
+      if ((resolvedStreet == null || resolvedStreet.isEmpty) &&
+          !(recipient != null && hasCoordinates)) {
+        continue;
+      }
+      // Keep the business name as the searchable/display fallback when the
+      // source contains only a name and coordinates, without fabricating a
+      // street or house number.
+      final raw = formattedAddress.isNotEmpty
+          ? formattedAddress
+          : fullAddress.isNotEmpty
+              ? fullAddress
+              : recipient ?? 'Localização por coordenadas';
 
-      final hasCoordinates = latitude != null && longitude != null;
+
       final hasCompleteStreetAddress = number != null &&
           number.isNotEmpty &&
           resolvedCity != null &&
