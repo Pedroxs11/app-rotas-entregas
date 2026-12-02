@@ -305,7 +305,11 @@ class _LoadScreenState extends State<LoadScreen>{
   void _signalSelectionModeEnabled() {
     // A seleção múltipla deve dar uma confirmação tátil sem vibrar a cada
     // pacote incluído durante o arraste.
-    unawaited(HapticFeedback.selectionClick());
+    unawaited(
+      HapticFeedback.selectionClick().catchError((Object _) {
+        // Haptics are best-effort on platforms or emulators without support.
+      }),
+    );
   }
 
   void _toggleMulti(){
