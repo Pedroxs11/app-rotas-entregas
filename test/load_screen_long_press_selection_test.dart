@@ -3,6 +3,7 @@ import 'package:app_rotas_entregas/domain/models.dart';
 import 'package:app_rotas_entregas/screens/load_screen.dart';
 import 'package:app_rotas_entregas/services/package_store.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -177,6 +178,94 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       state.dispose();
+    },
+  );
+
+  testWidgets(
+    'selection mode gives one haptic confirmation for car and motorcycle',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final hapticCalls = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            hapticCalls.add(call);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      int selectionFeedbackCount() => hapticCalls
+          .where(
+            (call) =>
+                call.method == 'HapticFeedback.vibrate' &&
+                (call.arguments as Map<dynamic, dynamic>)['type'] ==
+                    'selection',
+          )
+          .length;
+
+      var expectedFeedbackCount = 0;
+      for (final vehicle in [VehicleType.car, VehicleType.motorcycle]) {
+        SharedPreferences.setMockInitialValues({
+          'load_vehicle_type': vehicle.name,
+        });
+        final packages = [
+          _package('haptic-${vehicle.name}-1', 1),
+          _package('haptic-${vehicle.name}-2', 2),
+        ];
+        final state = AppState(
+          store: _LongPressSelectionStore(packages),
+        );
+        await state.init();
+
+        await tester.pumpWidget(
+          MaterialApp(home: LoadScreen(state: state)),
+        );
+        await tester.pumpAndSettle();
+        await _ensurePackageVisible(tester, 'Pacote 01');
+
+        final firstTile = find.byKey(
+          ValueKey('load-unassigned-package-${packages.first.id}'),
+        );
+        await _holdForOneSecond(tester, firstTile);
+        expectedFeedbackCount++;
+        expect(selectionFeedbackCount(), expectedFeedbackCount);
+
+        // Turning selection mode off is intentionally silent.
+        await tester.tap(find.byTooltip('Cancelar seleção múltipla'));
+        await tester.pumpAndSettle();
+        expect(selectionFeedbackCount(), expectedFeedbackCount);
+
+        // The toolbar uses the same confirmation when it enables the mode.
+        await tester.tap(find.byTooltip('Selecionar vários'));
+        await tester.pumpAndSettle();
+        expectedFeedbackCount++;
+        expect(selectionFeedbackCount(), expectedFeedbackCount);
+
+        // Selecting another package must not produce repeated vibration.
+        await _ensurePackageVisible(tester, 'Pacote 02');
+        await tester.tap(
+          find.byKey(
+            ValueKey('load-unassigned-package-${packages.last.id}'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(selectionFeedbackCount(), expectedFeedbackCount);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        state.dispose();
+      }
     },
   );
 }
