@@ -54,11 +54,13 @@ const _scenarios = [
     vehicle: VehicleType.car,
     zone: 'Frente esquerda',
     label: 'FRENTE E',
+    positionHint: 'MOTORISTA',
   ),
   (
     vehicle: VehicleType.motorcycle,
     zone: 'Baú traseiro',
     label: 'BAÚ TRASEIRO',
+    positionHint: '',
   ),
 ];
 
@@ -90,8 +92,13 @@ void main() {
           );
           await tester.pumpAndSettle();
 
+          final compartmentPrefix = [
+            'Compartimento ${scenario.label}',
+            if (scenario.positionHint.isNotEmpty)
+              'Posição ${scenario.positionHint}',
+          ].join('. ');
           final emptyLabel =
-              'Compartimento ${scenario.label}. 0 pacotes posicionados. '
+              '$compartmentPrefix. 0 pacotes posicionados. '
               'Selecione pacotes e toque aqui para posicioná-los.';
           final assignmentNode = find.byKey(
             ValueKey('load-zone-assignment-${scenario.zone}'),
@@ -141,7 +148,7 @@ void main() {
 
           expect(find.text('2 pacote(s) selecionado(s)'), findsOneWidget);
           final selectedLabel =
-              'Compartimento ${scenario.label}. 0 pacotes posicionados. '
+              '$compartmentPrefix. 0 pacotes posicionados. '
               'Toque para guardar 2 pacotes neste compartimento.';
           // Package selection scrolls the lazy list. Reposition the
           // compartment into the viewport before reading or tapping its
@@ -184,7 +191,7 @@ void main() {
           );
 
           final assignedLabel =
-              'Compartimento ${scenario.label}. 2 pacotes posicionados. '
+              '$compartmentPrefix. 2 pacotes posicionados. '
               'Selecione pacotes e toque aqui para posicioná-los.';
           // Assignment changes the diagram's contents and can slightly alter
           // its scroll extent. Verify the complete action node after it is
