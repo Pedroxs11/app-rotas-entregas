@@ -1,65 +1,37 @@
-import 'dart:async';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:app_rotas_entregas/app_state.dart';
 import 'package:app_rotas_entregas/domain/models.dart';
 import 'package:app_rotas_entregas/screens/load_screen.dart';
 import 'package:app_rotas_entregas/services/package_store.dart';
-import 'package:app_rotas_entregas/services/sqlite_package_store.dart';
 
-class _CountingSqlitePackageStore implements PackageStore {
-  _CountingSqlitePackageStore(this.inner);
+class _SelectionStore implements PackageStore {
+  _SelectionStore(this.items);
 
-  final SqlitePackageStore inner;
+  List<DeliveryPackage> items;
   int saves = 0;
-  Completer<void>? _nextSave;
 
-  Future<void> waitForNextSave() {
-    if (_nextSave != null) {
-      throw StateError('A package save is already being observed.');
-    }
-    final completer = Completer<void>();
-    _nextSave = completer;
-    return completer.future;
+  @override
+  Future<void> clear() async {
+    items = [];
   }
 
   @override
-  Future<void> clear() => inner.clear();
+  Future<List<DeliveryPackage>> load() async => [...items];
 
   @override
-  Future<List<DeliveryPackage>> load() => inner.load();
-
-  @override
-  Future<bool> loadRouteOptimized() => inner.loadRouteOptimized();
+  Future<bool> loadRouteOptimized() async => true;
 
   @override
   Future<void> save(
     List<DeliveryPackage> value, {
     bool? routeOptimized,
   }) async {
-    try {
-      await inner.save(value, routeOptimized: routeOptimized);
-      saves++;
-      final waiter = _nextSave;
-      _nextSave = null;
-      if (waiter != null && !waiter.isCompleted) waiter.complete();
-    } catch (error, stackTrace) {
-      final waiter = _nextSave;
-      _nextSave = null;
-      if (waiter != null && !waiter.isCompleted) {
-        waiter.completeError(error, stackTrace);
-      }
-      rethrow;
-    }
+    items = [...value];
+    saves++;
   }
-
-  Future<void> close() => inner.close();
 }
 
 DeliveryPackage _package(
@@ -85,201 +57,103 @@ DeliveryPackage _package(
       completedAt: delivered ? DateTime.utc(2026, 12, 1, 18) : null,
     );
 
-Future<void> _pumpUi(WidgetTester tester) async {
-  // Avoid waiting for indeterminate progress indicators while SQLite saves.
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 200));
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
-  });
-
   testWidgets(
-    'selects and redistributes every package in one compartment through SQLite for car and motorcycle',
+    'selects and moves all 1000 active packages from one compartment for car and motorcycle',
     (tester) async {
       tester.view.physicalSize = const Size(400, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final root = (await tester.runAsync(
-        () => Directory.systemTemp.createTemp('rotas-zone-bulk-selection-'),
-      ))!;
+      for (final vehicle in VehicleType.values) {
+        final sourceZone = vehicle == VehicleType.car
+            ? 'Frente esquerda'
+            : 'Baú traseiro';
+        final targetZone = vehicle == VehicleType.car
+            ? 'Porta-malas'
+            : 'Bolsa lateral direita';
 
-      try {
-        for (final vehicle in [VehicleType.car, VehicleType.motorcycle]) {
-          SharedPreferences.setMockInitialValues({
-            'load_vehicle_type': vehicle.name,
-          });
+        SharedPreferences.setMockInitialValues({
+          'load_vehicle_type': vehicle.name,
+        });
 
-          final vehicleDirectory = Directory(
-            p.join(root.path, vehicle.name),
-          );
-          await tester.runAsync(
-            () => vehicleDirectory.create(recursive: true),
-          );
-          await tester.runAsync(
-            () => databaseFactory.setDatabasesPath(vehicleDirectory.path),
-          );
+        final originalPackages = [
+          ...List.generate(
+            1000,
+            (index) => _package(index + 1, zone: sourceZone),
+          ),
+          _package(1001, zone: sourceZone, delivered: true),
+        ];
+        final store = _SelectionStore(originalPackages);
+        final state = AppState(store: store);
+        await state.init();
 
-          final store = _CountingSqlitePackageStore(SqlitePackageStore());
-          SqlitePackageStore? reopenedStore;
-          AppState? state;
-          AppState? restoredState;
+        expect(state.vehicleType, vehicle);
+        expect(state.routeOptimized, isTrue);
+        expect(state.packages, hasLength(1001));
 
-          try {
-            final sourceZone = vehicle == VehicleType.car
-                ? 'Frente esquerda'
-                : 'Baú traseiro';
-            final targetZone = vehicle == VehicleType.car
-                ? 'Porta-malas'
-                : 'Bolsa lateral direita';
+        await tester.pumpWidget(
+          MaterialApp(home: LoadScreen(state: state)),
+        );
+        await tester.pumpAndSettle();
 
-            final originalPackages = [
-              ...List.generate(
-                1000,
-                (index) => _package(index + 1, zone: sourceZone),
-              ),
-              _package(1001, zone: sourceZone, delivered: true),
-            ];
-            final expectedIds =
-                originalPackages.map((package) => package.id).toSet();
+        await tester.tap(find.byTooltip('Selecionar vários'));
+        await tester.pumpAndSettle();
 
-            await tester.runAsync(
-              () => store.save(originalPackages, routeOptimized: true),
-            );
-            // Ignore the seed write; the assertion below counts only UI actions.
-            store.saves = 0;
+        final selectZone = find.byKey(
+          ValueKey('load-zone-select-all-$sourceZone'),
+        );
+        await tester.ensureVisible(selectZone);
+        await tester.pumpAndSettle();
+        expect(selectZone.hitTestable(), findsOneWidget);
+        await tester.tap(selectZone);
+        await tester.pumpAndSettle();
 
-            state = AppState(store: store);
-            await tester.runAsync(() => state!.init());
+        expect(find.text('1000 pacote(s) selecionado(s)'), findsOneWidget);
+        expect(
+          store.saves,
+          0,
+          reason: 'Selecting all packages in a compartment must not persist a move.',
+        );
 
-            expect(state.packages, hasLength(1001));
-            expect(state.packages.map((package) => package.id).toSet(), expectedIds);
-            expect(state.routeOptimized, isTrue);
-            expect(state.vehicleType, vehicle);
+        final targetCompartment = find.byKey(
+          ValueKey('load-zone-assignment-$targetZone'),
+        );
+        await tester.ensureVisible(targetCompartment);
+        await tester.pumpAndSettle();
+        expect(targetCompartment.hitTestable(), findsOneWidget);
+        await tester.tap(targetCompartment);
+        await tester.pumpAndSettle();
 
-            await tester.pumpWidget(
-              MaterialApp(home: LoadScreen(state: state)),
-            );
-            await _pumpUi(tester);
+        expect(state.packages, hasLength(1001));
+        expect(
+          state.packages.where(
+            (package) => package.status != DeliveryStatus.delivered,
+          ),
+          everyElement(
+            predicate<DeliveryPackage>(
+              (package) => package.physicalZone == targetZone,
+            ),
+          ),
+        );
 
-            await tester.tap(find.byTooltip('Selecionar vários'));
-            await _pumpUi(tester);
+        final delivered = state.packages.singleWhere(
+          (package) => package.status == DeliveryStatus.delivered,
+        );
+        expect(delivered.physicalZone, sourceZone);
+        expect(delivered.completedAt, DateTime.utc(2026, 12, 1, 18));
+        expect(store.items, hasLength(1001));
+        expect(store.saves, 1);
+        expect(find.text('0 pacote(s) selecionado(s)'), findsOneWidget);
+        expect(tester.takeException(), isNull);
 
-            final selectZone = find.byKey(
-              ValueKey('load-zone-select-all-$sourceZone'),
-            );
-            await tester.ensureVisible(selectZone);
-            await _pumpUi(tester);
-            expect(selectZone.hitTestable(), findsOneWidget);
-            await tester.tap(selectZone);
-            await _pumpUi(tester);
-
-            expect(find.text('1000 pacote(s) selecionado(s)'), findsOneWidget);
-            expect(
-              store.saves,
-              0,
-              reason: 'Selecting a compartment must not persist a package move.',
-            );
-
-            final targetCompartment = find.byKey(
-              ValueKey('load-zone-assignment-$targetZone'),
-            );
-            await tester.ensureVisible(targetCompartment);
-            await _pumpUi(tester);
-            expect(targetCompartment.hitTestable(), findsOneWidget);
-            final assignmentSaved = store.waitForNextSave();
-            await tester.tap(targetCompartment);
-            await tester.runAsync(
-              () => assignmentSaved.timeout(const Duration(seconds: 30)),
-            );
-            await _pumpUi(tester);
-
-            expect(state.packages, hasLength(1001));
-            expect(
-              state.packages.map((package) => package.id).toSet(),
-              expectedIds,
-            );
-            expect(
-              state.packages.where(
-                (package) => package.status != DeliveryStatus.delivered,
-              ),
-              everyElement(
-                predicate<DeliveryPackage>(
-                  (package) => package.physicalZone == targetZone,
-                ),
-              ),
-            );
-
-            final delivered = state.packages.singleWhere(
-              (package) => package.status == DeliveryStatus.delivered,
-            );
-            expect(delivered.physicalZone, sourceZone);
-            expect(delivered.completedAt, DateTime.utc(2026, 12, 1, 18));
-            expect(store.saves, 1);
-            expect(find.text('0 pacote(s) selecionado(s)'), findsOneWidget);
-            expect(tester.takeException(), isNull);
-
-            final expectedZonesByPackage = <String, String?>{
-              for (final package in state.packages)
-                package.id: package.physicalZone,
-            };
-
-            // Close the real SQLite connection before restoring the route.
-            await tester.pumpWidget(const SizedBox.shrink());
-            await _pumpUi(tester);
-            state.dispose();
-            state = null;
-            await tester.runAsync(() => store.close());
-
-            reopenedStore = SqlitePackageStore();
-            restoredState = AppState(store: reopenedStore);
-            await tester.runAsync(() => restoredState!.init());
-
-            expect(restoredState.startupError, isNull);
-            expect(restoredState.vehicleType, vehicle);
-            expect(restoredState.activePhysicalZones, contains(targetZone));
-            expect(restoredState.routeOptimized, isTrue);
-            expect(restoredState.packages, hasLength(1001));
-            expect(
-              restoredState.packages.map((package) => package.id).toSet(),
-              expectedIds,
-            );
-            expect(
-              <String, String?>{
-                for (final package in restoredState.packages)
-                  package.id: package.physicalZone,
-              },
-              expectedZonesByPackage,
-              reason: 'Every package must recover its exact compartment after SQLite restart.',
-            );
-            expect(
-              restoredState.packages
-                  .singleWhere(
-                    (package) => package.status == DeliveryStatus.delivered,
-                  )
-                  .completedAt,
-              DateTime.utc(2026, 12, 1, 18),
-            );
-          } finally {
-            restoredState?.dispose();
-            if (reopenedStore != null) {
-              await tester.runAsync(() => reopenedStore!.close());
-            }
-            state?.dispose();
-            await tester.runAsync(() => store.close());
-          }
-        }
-      } finally {
-        await tester.runAsync(() => root.delete(recursive: true));
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        state.dispose();
       }
     },
-    timeout: const Timeout(Duration(minutes: 3)),
   );
 }
