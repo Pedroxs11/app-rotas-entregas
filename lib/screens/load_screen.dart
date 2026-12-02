@@ -1691,12 +1691,23 @@ class _LoadScreenState extends State<LoadScreen>{
                                 ),
                               ),
                               if (allPackages.isNotEmpty)
-                                Text(
-                                  hasSearch
-                                      ? '${packages.length}/${allPackages.length}'
-                                      : '${allPackages.length}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
+                                Flexible(
+                                  flex: 0,
+                                  child: ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 36),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerRight,
+                                      child: Text(
+                                        hasSearch
+                                            ? '${packages.length}/${allPackages.length}'
+                                            : '${allPackages.length}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                             ],
