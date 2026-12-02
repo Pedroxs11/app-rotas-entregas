@@ -57,6 +57,34 @@ void main() {
     expect(rows.single.address.validation, ValidationStatus.confirmed);
   });
 
+  test('imports 600 OSM-style establishments with coordinates and no house number', () {
+    final tsv = StringBuffer(
+      'name\\tshop\\taddr:street\\taddr:housenumber\\taddr:suburb\\t'
+      'addr:city\\taddr:state\\taddr:postcode\\tlat\\tlon\\n',
+    );
+    for (var i = 0; i < 600; i++) {
+      final latitude = (-23.55 - i * 0.00001).toStringAsFixed(5);
+      final longitude = (-46.63 - i * 0.00001).toStringAsFixed(5);
+      tsv.writeln(
+        'Estabelecimento $i\\tconvenience\\tRua de Teste\\t\\tCentro\\t'
+        'São Paulo\\tSP\\t\\t$latitude\\t$longitude',
+      );
+    }
+
+    final rows = importer.parse(tsv.toString());
+
+    expect(rows, hasLength(600));
+    expect(rows!.every((row) => row.address.number == null), isTrue);
+    expect(
+      rows.every((row) => row.address.validation == ValidationStatus.confirmed),
+      isTrue,
+    );
+    expect(rows.first.recipient, 'Estabelecimento 0');
+    expect(rows.first.address.cep, isNull);
+    expect(rows.first.address.latitude, -23.55);
+    expect(rows.last.address.longitude, -46.63599);
+  });
+
   test('plain multiline OCR text is left for the existing parser', () {
     const text = 'Rua das Flores, 42\nAvenida Central, 100';
 
