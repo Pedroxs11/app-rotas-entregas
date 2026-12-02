@@ -96,6 +96,13 @@ void main() {
         );
         expect(chipNode, findsOneWidget);
 
+        final chip = find.byType(InputChip);
+        expect(chip, findsOneWidget);
+        // The compartment diagram is inside a scrollable. Bring the chip into
+        // the visible viewport before asking Flutter for its semantics node.
+        await tester.ensureVisible(chipNode);
+        await tester.pumpAndSettle();
+
         var data = tester.getSemantics(chipNode).getSemanticsData();
         expect(data.label, contains('Pacote 01'));
         expect(data.label, contains('Destinatário Ana Souza'));
@@ -112,8 +119,6 @@ void main() {
         expect(data.hasFlag(SemanticsFlag.isButton), isTrue);
         expect(data.hasFlag(SemanticsFlag.isSelected), isFalse);
 
-        final chip = find.byType(InputChip);
-        await tester.ensureVisible(chip);
         await tester.tap(chip);
         await tester.pumpAndSettle();
 
