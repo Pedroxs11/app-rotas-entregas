@@ -1950,50 +1950,165 @@ class _LoadScreenSnapshot {
 }
 
 class _CarSilhouettePainter extends CustomPainter {
-  final Color fill,outline,glass,tire;
-  const _CarSilhouettePainter({required this.fill,required this.outline,required this.glass,required this.tire});
+  final Color fill, outline, glass, tire;
+
+  const _CarSilhouettePainter({
+    required this.fill,
+    required this.outline,
+    required this.glass,
+    required this.tire,
+  });
 
   @override
-  void paint(Canvas canvas,Size size){
-    final scale=size.width/360;
-    final body=Path()
-      ..moveTo(size.width*.34,8*scale)
-      ..quadraticBezierTo(size.width*.50,-2*scale,size.width*.66,8*scale)
-      ..lineTo(size.width*.82,24*scale)
-      ..quadraticBezierTo(size.width*.91,34*scale,size.width*.92,54*scale)
-      ..lineTo(size.width*.92,size.height-54*scale)
-      ..quadraticBezierTo(size.width*.90,size.height-18*scale,size.width*.72,size.height-8*scale)
-      ..quadraticBezierTo(size.width*.50,size.height+2*scale,size.width*.28,size.height-8*scale)
-      ..quadraticBezierTo(size.width*.10,size.height-18*scale,size.width*.08,size.height-54*scale)
-      ..lineTo(size.width*.08,54*scale)
-      ..quadraticBezierTo(size.width*.09,34*scale,size.width*.18,24*scale)
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+
+    final sx = size.width / 360;
+    final sy = size.height / 560;
+    double x(double value) => size.width * value;
+    double y(double value) => size.height * value;
+
+    // Top-down body with a rounded hood, cabin and rear bumper. The organizer
+    // cards are painted above this silhouette, so the physical side details
+    // remain visible around the selectable compartments without intercepting
+    // any package taps.
+    final body = Path()
+      ..moveTo(x(.36), y(.025))
+      ..quadraticBezierTo(x(.50), y(-.005), x(.64), y(.025))
+      ..lineTo(x(.80), y(.065))
+      ..quadraticBezierTo(x(.92), y(.095), x(.925), y(.18))
+      ..lineTo(x(.925), y(.84))
+      ..quadraticBezierTo(x(.91), y(.955), x(.72), y(.985))
+      ..quadraticBezierTo(x(.50), y(1.005), x(.28), y(.985))
+      ..quadraticBezierTo(x(.09), y(.955), x(.075), y(.84))
+      ..lineTo(x(.075), y(.18))
+      ..quadraticBezierTo(x(.08), y(.095), x(.20), y(.065))
       ..close();
-    canvas.drawPath(body,Paint()..color=fill..style=PaintingStyle.fill);
-    canvas.drawPath(body,Paint()..color=outline..style=PaintingStyle.stroke..strokeWidth=2*scale);
-    final tirePaint=Paint()..color=tire;
-    for(final y in [size.height*.22,size.height*.76]){
-      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(size.width*.045,y-25*scale,14*scale,50*scale),Radius.circular(6*scale)),tirePaint);
-      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(size.width*.915,y-25*scale,14*scale,50*scale),Radius.circular(6*scale)),tirePaint);
+
+    canvas.drawShadow(
+      body,
+      outline.withValues(alpha: .18),
+      8 * sx,
+      true,
+    );
+    canvas.drawPath(body, Paint()..color = fill);
+    canvas.drawPath(
+      body,
+      Paint()
+        ..color = outline
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2 * sx,
+    );
+
+    final tirePaint = Paint()..color = tire;
+    final wheelInsetPaint = Paint()
+      ..color = fill.withValues(alpha: .78);
+    for (final top in [.205, .705]) {
+      for (final left in [.025, .925]) {
+        final wheel = RRect.fromRectAndRadius(
+          Rect.fromLTWH(x(left), y(top), 18 * sx, 54 * sy),
+          Radius.circular(7 * sx),
+        );
+        canvas.drawRRect(wheel, tirePaint);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(
+              x(left) + 4 * sx,
+              y(top) + 7 * sy,
+              10 * sx,
+              40 * sy,
+            ),
+            Radius.circular(4 * sx),
+          ),
+          wheelInsetPaint,
+        );
+      }
     }
-    final windshield=Path()
-      ..moveTo(size.width*.29,30*scale)
-      ..quadraticBezierTo(size.width*.50,18*scale,size.width*.71,30*scale)
-      ..lineTo(size.width*.78,76*scale)
-      ..quadraticBezierTo(size.width*.50,88*scale,size.width*.22,76*scale)
+
+    // Side mirrors and door seams make the left/right orientation obvious.
+    final detailPaint = Paint()
+      ..color = outline.withValues(alpha: .72)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.35 * sx
+      ..strokeCap = StrokeCap.round;
+    for (final left in [.035, .915]) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x(left), y(.115), 18 * sx, 30 * sy),
+          Radius.circular(7 * sx),
+        ),
+        Paint()..color = outline,
+      );
+    }
+    canvas.drawLine(Offset(x(.105), y(.31)), Offset(x(.105), y(.68)), detailPaint);
+    canvas.drawLine(Offset(x(.895), y(.31)), Offset(x(.895), y(.68)), detailPaint);
+    canvas.drawLine(Offset(x(.20), y(.515)), Offset(x(.80), y(.515)), detailPaint);
+
+    // Front windshield and rear glass use the same theme surface treatment.
+    final windshield = Path()
+      ..moveTo(x(.29), y(.095))
+      ..quadraticBezierTo(x(.50), y(.075), x(.71), y(.095))
+      ..quadraticBezierTo(x(.77), y(.105), x(.79), y(.205))
+      ..quadraticBezierTo(x(.50), y(.235), x(.21), y(.205))
+      ..quadraticBezierTo(x(.23), y(.12), x(.29), y(.095))
       ..close();
-    canvas.drawPath(windshield,Paint()..color=glass..style=PaintingStyle.fill);
-    canvas.drawPath(windshield,Paint()..color=outline..style=PaintingStyle.stroke..strokeWidth=1.2*scale);
-    final rear=Path()
-      ..moveTo(size.width*.22,size.height-70*scale)
-      ..quadraticBezierTo(size.width*.50,size.height-58*scale,size.width*.78,size.height-70*scale)
-      ..lineTo(size.width*.72,size.height-28*scale)
-      ..quadraticBezierTo(size.width*.50,size.height-18*scale,size.width*.28,size.height-28*scale)
+    final rearWindow = Path()
+      ..moveTo(x(.21), y(.785))
+      ..quadraticBezierTo(x(.50), y(.755), x(.79), y(.785))
+      ..lineTo(x(.73), y(.91))
+      ..quadraticBezierTo(x(.50), y(.935), x(.27), y(.91))
       ..close();
-    canvas.drawPath(rear,Paint()..color=glass..style=PaintingStyle.fill);
-    canvas.drawPath(rear,Paint()..color=outline..style=PaintingStyle.stroke..strokeWidth=1.2*scale);
+
+    final glassPaint = Paint()..color = glass;
+    final glassOutline = Paint()
+      ..color = outline.withValues(alpha: .78)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.35 * sx;
+    for (final window in [windshield, rearWindow]) {
+      canvas.drawPath(window, glassPaint);
+      canvas.drawPath(window, glassOutline);
+    }
+
+    // Headlights, tail lights and bumpers distinguish the front from the rear.
+    final lightPaint = Paint()..color = glass.withValues(alpha: .95);
+    for (final left in [.205, .705]) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x(left), y(.045), 22 * sx, 7 * sy),
+          Radius.circular(3.5 * sy),
+        ),
+        lightPaint,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x(left), y(.948), 22 * sx, 7 * sy),
+          Radius.circular(3.5 * sy),
+        ),
+        Paint()..color = tire.withValues(alpha: .8),
+      );
+    }
+    final bumperPaint = Paint()
+      ..color = outline.withValues(alpha: .65)
+      ..strokeWidth = 2 * sx
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(
+      Offset(x(.37), y(.018)),
+      Offset(x(.63), y(.018)),
+      bumperPaint,
+    );
+    canvas.drawLine(
+      Offset(x(.37), y(.982)),
+      Offset(x(.63), y(.982)),
+      bumperPaint,
+    );
   }
+
   @override
-  bool shouldRepaint(covariant _CarSilhouettePainter oldDelegate)=>fill!=oldDelegate.fill||outline!=oldDelegate.outline||glass!=oldDelegate.glass||tire!=oldDelegate.tire;
+  bool shouldRepaint(covariant _CarSilhouettePainter oldDelegate) =>
+      fill != oldDelegate.fill ||
+      outline != oldDelegate.outline ||
+      glass != oldDelegate.glass ||
+      tire != oldDelegate.tire;
 }
 
 
