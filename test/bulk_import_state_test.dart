@@ -273,4 +273,76 @@ void main(){
     }
   });
 
+  test('OSM TSV bulk import keeps 600 geocoded establishments and existing vehicle compartments', () async {
+    for (final vehicle in [VehicleType.car, VehicleType.motorcycle]) {
+      final targetZone = vehicle == VehicleType.car
+          ? 'Porta-malas'
+          : 'Baú traseiro';
+      SharedPreferences.setMockInitialValues({
+        'load_vehicle_type': vehicle.name,
+      });
+
+      final store = BulkStore(
+        List.generate(
+          600,
+          (index) => _existing(
+            'osm-existing-${vehicle.name}-$index',
+            index + 1,
+            zone: targetZone,
+          ),
+        ),
+        optimized: true,
+      );
+      final state = AppState(store: store);
+      await state.init();
+
+      final tsv = StringBuffer(
+        'name\\tshop\\taddr:street\\taddr:housenumber\\taddr:suburb\\t'
+        'addr:city\\taddr:state\\taddr:postcode\\tlat\\tlon\\n',
+      );
+      for (var i = 0; i < 600; i++) {
+        final latitude = (-23.55 - i * 0.00001).toStringAsFixed(5);
+        final longitude = (-46.63 - i * 0.00001).toStringAsFixed(5);
+        tsv.writeln(
+          'Estabelecimento $i\\tconvenience\\tRua de Teste\\t\\tCentro\\t'
+          'São Paulo\\tSP\\t\\t$latitude\\t$longitude',
+        );
+      }
+
+      final count = await state.addManyFromText(tsv.toString());
+
+      expect(count, 600);
+      expect(state.packages, hasLength(1200));
+      expect(state.routeOptimized, isFalse);
+      expect(
+        state.packages
+            .where((package) => package.id.startsWith('osm-existing-'))
+            .every((package) => package.physicalZone == targetZone),
+        isTrue,
+        reason: 'Import must preserve the existing $vehicle load.',
+      );
+
+      final imported = state.packages
+          .where((package) => package.recipient?.startsWith('Estabelecimento ') == true)
+          .toList(growable: false);
+      expect(imported, hasLength(600));
+      expect(imported.first.recipient, 'Estabelecimento 0');
+      expect(imported.last.recipient, 'Estabelecimento 599');
+      expect(imported.every((package) => package.address.number == null), isTrue);
+      expect(imported.every((package) => package.address.cep == null), isTrue);
+      expect(
+        imported.every(
+          (package) =>
+              package.address.latitude != null &&
+              package.address.longitude != null &&
+              package.address.validation == ValidationStatus.confirmed,
+        ),
+        isTrue,
+      );
+      expect(state.locatedCount, 600);
+      expect(store.saves, 1);
+      state.dispose();
+    }
+  });
+
 }
