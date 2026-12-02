@@ -59,15 +59,15 @@ void main() {
 
   test('imports 600 OSM-style establishments with coordinates and no house number', () {
     final tsv = StringBuffer(
-      'name\\tshop\\taddr:street\\taddr:housenumber\\taddr:suburb\\t'
-      'addr:city\\taddr:state\\taddr:postcode\\tlat\\tlon\\n',
+      'name\tshop\taddr:street\taddr:housenumber\taddr:suburb\t'
+      'addr:city\taddr:state\taddr:postcode\tlat\tlon\n',
     );
     for (var i = 0; i < 600; i++) {
       final latitude = (-23.55 - i * 0.00001).toStringAsFixed(5);
       final longitude = (-46.63 - i * 0.00001).toStringAsFixed(5);
       tsv.writeln(
-        'Estabelecimento $i\\tconvenience\\tRua de Teste\\t\\tCentro\\t'
-        'São Paulo\\tSP\\t\\t$latitude\\t$longitude',
+        'Estabelecimento $i\tconvenience\tRua de Teste\t\tCentro\t'
+        'São Paulo\tSP\t\t$latitude\t$longitude',
       );
     }
 
