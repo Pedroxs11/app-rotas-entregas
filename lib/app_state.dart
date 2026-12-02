@@ -357,12 +357,12 @@ class AppState extends ChangeNotifier {
    }
   }
   if(candidateRows.isEmpty)return 0;
-  final enriched=await mapBounded(candidateRows,(candidate){
+  final enriched=await mapBounded(candidateRows,(candidate) async {
    final address=candidate.address;
    // Coordinates supplied by a structured export already identify the point
    // of interest; do not replace its address fields with CEP data.
    if(address.latitude!=null&&address.longitude!=null)return address;
-   return _enrichCep(address);
+   return await _enrichCep(address);
   },concurrency:4);
   var addedCount=0;
   await _serializePackageMutation(()async{

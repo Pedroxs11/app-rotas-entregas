@@ -164,7 +164,9 @@ class StructuredAddressImporter {
   String? _normalizeCep(String value) {
     final digits = value.replaceAll(RegExp(r'\D'), '');
     if (digits.length != 8) return null;
-    return digits.substring(0, 5) + '-' + digits.substring(5);
+    final prefix = digits.substring(0, 5);
+    final suffix = digits.substring(5);
+    return '$prefix-$suffix';
   }
 
   double? _coordinate(String value, double min, double max) {
