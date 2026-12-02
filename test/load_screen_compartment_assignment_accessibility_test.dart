@@ -60,7 +60,7 @@ const _scenarios = [
     vehicle: VehicleType.motorcycle,
     zone: 'Baú traseiro',
     label: 'BAÚ TRASEIRO',
-    positionHint: '',
+    positionHint: 'BAGAGEM',
   ),
 ];
 
