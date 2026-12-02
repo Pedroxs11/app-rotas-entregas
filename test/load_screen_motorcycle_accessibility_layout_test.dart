@@ -106,6 +106,10 @@ void main() {
 
         final label = find.text(scenario.label);
         expect(label, findsOneWidget);
+        expect(
+          find.text(scenario.isRightSide ? 'LADO DIREITO' : 'LADO ESQUERDO'),
+          findsOneWidget,
+        );
         final zone = find
             .ancestor(of: label, matching: find.byType(InkWell))
             .first;
