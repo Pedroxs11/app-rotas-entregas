@@ -326,6 +326,7 @@ class _Columns {
       }),
       neighborhood: find({
         'bairro',
+        'bairro referencia',
         'neighborhood',
         'neighbourhood',
         'suburb',
