@@ -83,6 +83,13 @@ void main() {
         'Carro visto de cima. A frente fica na parte superior, o para-brisa indica a dianteira e o porta-malas fica na traseira.',
       );
 
+      // The four seat quadrants now identify their real passenger position,
+      // while the trunk is clearly separated as the luggage compartment.
+      expect(find.text('MOTORISTA'), findsOneWidget);
+      expect(find.text('PASSAGEIRO'), findsOneWidget);
+      expect(find.text('BANCO TRASEIRO'), findsNWidgets(2));
+      expect(find.text('BAGAGEM'), findsOneWidget);
+
       // The diagram description is an additional image node. It must not
       // absorb the independently actionable compartment semantics.
       final frontLeft = find.byKey(
