@@ -93,6 +93,17 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        final motorcycleDiagram = find.byKey(
+          const ValueKey('motorcycle-load-diagram'),
+        );
+        expect(motorcycleDiagram, findsOneWidget);
+        final diagramSemantics = tester.widget<Semantics>(motorcycleDiagram);
+        expect(
+          diagramSemantics.properties.label,
+          contains('vista de cima'),
+        );
+        expect(tester.getSize(motorcycleDiagram).height, greaterThan(130));
+
         final label = find.text(scenario.label);
         expect(label, findsOneWidget);
         final zone = find

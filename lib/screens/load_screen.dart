@@ -1237,10 +1237,39 @@ class _LoadScreenState extends State<LoadScreen>{
         // compact screens (and whenever the user enlarges system text).
         final compact=constraints.maxWidth<380||
             MediaQuery.textScalerOf(context).scale(14)/14>=1.2;
-        final motorcycleGraphic=Column(children:[
-          Icon(Icons.two_wheeler,size:64,color:Theme.of(context).colorScheme.onSurfaceVariant),
-          Text('MOTO',style:Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight:FontWeight.bold)),
-        ]);
+        final colors = Theme.of(context).colorScheme;
+        final motorcycleGraphic = Semantics(
+          key: const ValueKey('motorcycle-load-diagram'),
+          image: true,
+          label:
+              'Moto vista de cima. A frente fica na parte superior e a traseira na parte inferior.',
+          child: ExcludeSemantics(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 92,
+                  height: 136,
+                  child: CustomPaint(
+                    painter: _MotorcycleSilhouettePainter(
+                      fill: colors.surfaceContainerLow,
+                      outline: colors.outline,
+                      glass: colors.surfaceContainerHighest,
+                      tire: colors.onSurface.withValues(alpha: .72),
+                    ),
+                  ),
+                ),
+                Text(
+                  'MOTO',
+                  style: Theme.of(context)
+                      .textTheme
+                      .labelSmall
+                      ?.copyWith(fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+          ),
+        );
 
         return Card(
           child:Padding(
@@ -2165,3 +2194,184 @@ class _TrackedPackageTileRenderBox extends RenderProxyBox {
     super.detach();
   }
 }
+
+class _MotorcycleSilhouettePainter extends CustomPainter {
+  final Color fill, outline, glass, tire;
+
+  const _MotorcycleSilhouettePainter({
+    required this.fill,
+    required this.outline,
+    required this.glass,
+    required this.tire,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+
+    final sx = size.width / 92;
+    final sy = size.height / 136;
+    Offset point(double x, double y) =>
+        Offset(size.width * x, size.height * y);
+    RRect rounded(
+      double left,
+      double top,
+      double right,
+      double bottom,
+      double radius,
+    ) =>
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(
+            size.width * left,
+            size.height * top,
+            size.width * right,
+            size.height * bottom,
+          ),
+          Radius.circular(radius * sx),
+        );
+
+    final tirePaint = Paint()..color = tire;
+    final tireInsetPaint = Paint()..color = fill.withValues(alpha: .78);
+    for (final wheel in [
+      rounded(.405, .015, .595, .215, 9),
+      rounded(.415, .795, .585, .985, 9),
+    ]) {
+      canvas.drawRRect(wheel, tirePaint);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          wheel.outerRect.deflate(3.2 * sx),
+          Radius.circular(6 * sx),
+        ),
+        tireInsetPaint,
+      );
+    }
+
+    final framePaint = Paint()
+      ..color = outline.withValues(alpha: .9)
+      ..strokeWidth = 3 * sx
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final fineFramePaint = Paint()
+      ..color = outline.withValues(alpha: .65)
+      ..strokeWidth = 1.4 * sx
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    // Handlebar, mirrors and fork establish the front of the motorcycle.
+    canvas.drawLine(point(.20, .175), point(.80, .175), framePaint);
+    canvas.drawLine(point(.40, .17), point(.445, .315), framePaint);
+    canvas.drawLine(point(.60, .17), point(.555, .315), framePaint);
+    for (final x in [.20, .80]) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: point(x, .105),
+          width: 10 * sx,
+          height: 8 * sy,
+        ),
+        Paint()..color = glass,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: point(x, .105),
+          width: 10 * sx,
+          height: 8 * sy,
+        ),
+        fineFramePaint,
+      );
+    }
+    canvas.drawRRect(
+      rounded(.435, .105, .565, .155, 4),
+      Paint()..color = glass,
+    );
+
+    // Fuel tank and seat are separate shapes so the top-down silhouette reads
+    // clearly even when the side-bag compartments are displayed beside it.
+    final tank = Path()
+      ..moveTo(point(.5, .275).dx, point(.5, .275).dy)
+      ..cubicTo(
+        size.width * .30,
+        size.height * .30,
+        size.width * .30,
+        size.height * .42,
+        size.width * .355,
+        size.height * .505,
+      )
+      ..quadraticBezierTo(
+        size.width * .40,
+        size.height * .585,
+        size.width * .50,
+        size.height * .615,
+      )
+      ..quadraticBezierTo(
+        size.width * .60,
+        size.height * .585,
+        size.width * .645,
+        size.height * .505,
+      )
+      ..cubicTo(
+        size.width * .70,
+        size.height * .42,
+        size.width * .70,
+        size.height * .30,
+        size.width * .50,
+        size.height * .275,
+      )
+      ..close();
+    canvas.drawShadow(tank, outline.withValues(alpha: .16), 3 * sx, true);
+    canvas.drawPath(tank, Paint()..color = fill);
+    canvas.drawPath(tank, fineFramePaint);
+
+    canvas.drawRRect(
+      rounded(.385, .605, .615, .785, 8),
+      Paint()..color = outline.withValues(alpha: .24),
+    );
+    canvas.drawRRect(
+      rounded(.385, .605, .615, .785, 8),
+      fineFramePaint,
+    );
+
+    // Engine, foot pegs and rear carrier add physical detail without competing
+    // with the selectable package compartments.
+    canvas.drawRRect(
+      rounded(.385, .475, .615, .645, 7),
+      Paint()..color = glass,
+    );
+    canvas.drawRRect(
+      rounded(.385, .475, .615, .645, 7),
+      fineFramePaint,
+    );
+    canvas.drawLine(point(.385, .64), point(.235, .69), framePaint);
+    canvas.drawLine(point(.615, .64), point(.765, .69), framePaint);
+    canvas.drawLine(point(.235, .69), point(.17, .69), fineFramePaint);
+    canvas.drawLine(point(.765, .69), point(.83, .69), fineFramePaint);
+    canvas.drawLine(point(.43, .79), point(.57, .79), fineFramePaint);
+    canvas.drawLine(point(.43, .81), point(.57, .81), fineFramePaint);
+
+    final rearLight = Paint()..color = glass;
+    canvas.drawRRect(rounded(.445, .86, .555, .905, 3), rearLight);
+    canvas.drawRRect(
+      rounded(.445, .86, .555, .905, 3),
+      fineFramePaint,
+    );
+
+    // A subtle center line keeps the front-to-rear direction legible.
+    canvas.drawLine(
+      point(.5, .215),
+      point(.5, .265),
+      fineFramePaint,
+    );
+    canvas.drawLine(
+      point(.5, .785),
+      point(.5, .86),
+      fineFramePaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MotorcycleSilhouettePainter oldDelegate) =>
+      fill != oldDelegate.fill ||
+      outline != oldDelegate.outline ||
+      glass != oldDelegate.glass ||
+      tire != oldDelegate.tire;
+}
+
