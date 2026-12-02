@@ -33,6 +33,13 @@ class _LongPressSelectionStore implements PackageStore {
   }
 }
 
+Future<void> _holdForOneSecond(WidgetTester tester, Finder target) async {
+  final gesture = await tester.startGesture(tester.getCenter(target));
+  await tester.pump(const Duration(seconds: 1));
+  await gesture.up();
+  await tester.pumpAndSettle();
+}
+
 DeliveryPackage _package(String id, int number) => DeliveryPackage(
       id: id,
       scanNumber: number,
@@ -80,11 +87,7 @@ void main() {
           ValueKey('load-unassigned-package-${packages.first.id}'),
         );
         expect(firstTile, findsOneWidget);
-        await tester.longPress(
-          firstTile,
-          duration: const Duration(seconds: 1),
-        );
-        await tester.pumpAndSettle();
+        await _holdForOneSecond(tester, firstTile);
 
         expect(find.byTooltip('Cancelar seleção múltipla'), findsOneWidget);
         expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
@@ -145,11 +148,7 @@ void main() {
       expect(find.byTooltip('Selecionar vários'), findsOneWidget);
       expect(find.text('1 pacote(s) selecionado(s)'), findsNothing);
 
-      await tester.longPress(
-        secondTile,
-        duration: const Duration(seconds: 1),
-      );
-      await tester.pumpAndSettle();
+      await _holdForOneSecond(tester, secondTile);
 
       expect(find.byTooltip('Cancelar seleção múltipla'), findsOneWidget);
       expect(find.text('2 pacote(s) selecionado(s)'), findsOneWidget);
