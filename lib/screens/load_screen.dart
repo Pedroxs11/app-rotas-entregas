@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../domain/models.dart';
 import 'delivery_screen.dart';
@@ -301,8 +302,15 @@ class _LoadScreenState extends State<LoadScreen>{
     });
   }
   void _togglePackage(String id){if(_loadMutationInProgress||_vehicleSwitching)return;if(_suppressNextTap){_suppressNextTap=false;return;}setState((){if(!multiSelect){selectedId=selectedId==id?null:id;return;}if(selectedIds.contains(id)){selectedIds.remove(id);}else{selectedIds.add(id);}});}
+  void _signalSelectionModeEnabled() {
+    // A seleção múltipla deve dar uma confirmação tátil sem vibrar a cada
+    // pacote incluído durante o arraste.
+    unawaited(HapticFeedback.selectionClick());
+  }
+
   void _toggleMulti(){
     if (_loadMutationInProgress || _vehicleSwitching) return;
+    final enabling = !multiSelect;
     // A second pointer can toggle multi-select while another finger is still
     // dragging. Stop its timer before changing modes so it cannot keep
     // scrolling or adding selections after multi-select has been disabled.
@@ -312,6 +320,7 @@ class _LoadScreenState extends State<LoadScreen>{
       selectedId = null;
       selectedIds.clear();
     });
+    if (enabling) _signalSelectionModeEnabled();
   }
   void _updateSearch(String value) {
     if (value == search) return;
@@ -403,6 +412,7 @@ class _LoadScreenState extends State<LoadScreen>{
         selectedId = null;
         selectedIds.add(packageId);
       });
+      _signalSelectionModeEnabled();
     } else if (!selectedIds.contains(packageId)) {
       setState(() => selectedIds.add(packageId));
     }
