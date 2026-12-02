@@ -101,13 +101,13 @@ void main() {
         final firstGesture = await tester.startGesture(
           tester.getCenter(firstPackage),
         );
-        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(seconds: 1));
         expect(_selectedCount(tester), 1);
 
         final offsetBeforeFirstDrag = scrollPosition.pixels;
         await firstGesture.moveTo(
           Offset(viewport.center.dx, viewport.bottom - 4),
-          timeStamp: const Duration(milliseconds: 700),
+          timeStamp: const Duration(milliseconds: 1100),
         );
         for (var frame = 0; frame < 24; frame++) {
           await tester.pump(const Duration(milliseconds: 16));
@@ -156,7 +156,7 @@ void main() {
         final secondGesture = await tester.startGesture(
           tester.getCenter(lastPackage),
         );
-        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(seconds: 1));
         final selectedAfterRestart = _selectedCount(tester);
         expect(
           selectedAfterRestart,

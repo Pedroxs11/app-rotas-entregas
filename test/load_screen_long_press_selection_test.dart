@@ -33,6 +33,22 @@ class _LongPressSelectionStore implements PackageStore {
   }
 }
 
+Future<void> _ensurePackageVisible(
+  WidgetTester tester,
+  String label,
+) async {
+  final scrollable = find.descendant(
+    of: find.byType(CustomScrollView),
+    matching: find.byType(Scrollable),
+  ).first;
+  await tester.scrollUntilVisible(
+    find.text(label),
+    120,
+    scrollable: scrollable,
+  );
+  await tester.pumpAndSettle();
+}
+
 Future<void> _holdForOneSecond(WidgetTester tester, Finder target) async {
   final gesture = await tester.startGesture(tester.getCenter(target));
   await tester.pump(const Duration(seconds: 1));
@@ -83,6 +99,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await _ensurePackageVisible(tester, 'Pacote 01');
         final firstTile = find.byKey(
           ValueKey('load-unassigned-package-${packages.first.id}'),
         );
@@ -93,6 +110,7 @@ void main() {
         expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
         expect(store.saves, 0);
 
+        await _ensurePackageVisible(tester, 'Pacote 02');
         final secondTile = find.byKey(
           ValueKey('load-unassigned-package-${packages.last.id}'),
         );
@@ -136,9 +154,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await _ensurePackageVisible(tester, 'Pacote 01');
       final firstTile = find.byKey(
         ValueKey('load-unassigned-package-${packages.first.id}'),
       );
+      await _ensurePackageVisible(tester, 'Pacote 02');
       final secondTile = find.byKey(
         ValueKey('load-unassigned-package-${packages.last.id}'),
       );

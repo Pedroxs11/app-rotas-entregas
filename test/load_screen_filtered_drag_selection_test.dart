@@ -111,10 +111,10 @@ void main() {
         final first = tester.getCenter(find.text('Pacote 10'));
         final last = tester.getCenter(find.text('Pacote 12'));
         final gesture = await tester.startGesture(first);
-        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(seconds: 1));
         expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
 
-        await gesture.moveTo(last, timeStamp: const Duration(milliseconds: 700));
+        await gesture.moveTo(last, timeStamp: const Duration(milliseconds: 1100));
         await tester.pump();
         await gesture.up();
         await tester.pumpAndSettle();
@@ -266,7 +266,7 @@ void main() {
         await tester.enterText(find.byType(TextField), '');
         await tester.pumpAndSettle();
         final gesture = await tester.startGesture(tester.getCenter(firstPackage));
-        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(seconds: 1));
         expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
 
         // The new filter contains only packages 10-12. The existing pointer
@@ -278,7 +278,7 @@ void main() {
         await tester.pumpAndSettle();
         await gesture.moveTo(
           tester.getCenter(filteredPackage),
-          timeStamp: const Duration(milliseconds: 700),
+          timeStamp: const Duration(milliseconds: 1100),
         );
         await tester.pump();
         expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
@@ -325,7 +325,7 @@ void main() {
         final tenthPackage = find.text('Pacote 10');
         final clearGesture =
             await tester.startGesture(tester.getCenter(tenthPackage));
-        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(seconds: 1));
         expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
 
         await tester.tap(find.byTooltip('Limpar busca'), pointer: 2);
@@ -347,7 +347,7 @@ void main() {
         expect(twelfthPackage, findsOneWidget);
         await clearGesture.moveTo(
           tester.getCenter(twelfthPackage),
-          timeStamp: const Duration(milliseconds: 700),
+          timeStamp: const Duration(milliseconds: 1100),
         );
         await tester.pump();
         expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);

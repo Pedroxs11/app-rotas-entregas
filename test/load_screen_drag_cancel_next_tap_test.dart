@@ -113,7 +113,7 @@ void main() {
         final canceledGesture = await tester.startGesture(
           tester.getCenter(firstPackage),
         );
-        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(seconds: 1));
         expect(_selectedCount(tester), 1);
 
         // Do not pump a frame between cancellation and the next tap: the
@@ -185,7 +185,7 @@ void main() {
         final completedDrag = await tester.startGesture(
           tester.getCenter(firstPackage),
         );
-        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(seconds: 1));
         expect(_selectedCount(tester), 1);
 
         // Release the long-press selection, then begin a separate tap before
