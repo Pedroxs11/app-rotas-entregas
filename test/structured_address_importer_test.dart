@@ -85,6 +85,23 @@ void main() {
     expect(rows.last.address.longitude, -46.63599);
   });
 
+  test('imports named OSM points with coordinates but no street address', () {
+    const tsv = 'name\tshop\tlat\tlon\n'
+        '"Mercado Central"\tconvenience\t-23.5505\t-46.6333';
+
+    final rows = importer.parse(tsv);
+
+    expect(rows, hasLength(1));
+    final row = rows!.single;
+    expect(row.recipient, 'Mercado Central');
+    expect(row.address.raw, 'Mercado Central');
+    expect(row.address.street, isNull);
+    expect(row.address.number, isNull);
+    expect(row.address.latitude, -23.5505);
+    expect(row.address.longitude, -46.6333);
+    expect(row.address.validation, ValidationStatus.confirmed);
+  });
+
   test('plain multiline OCR text is left for the existing parser', () {
     const text = 'Rua das Flores, 42\nAvenida Central, 100';
 
