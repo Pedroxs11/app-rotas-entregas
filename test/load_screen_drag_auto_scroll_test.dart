@@ -98,7 +98,7 @@ void main() {
         final gesture = await tester.startGesture(
           tester.getCenter(firstPackage),
         );
-        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(seconds: 1));
         expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
 
         // Keep the pointer near the viewport's lower edge. The organizer must
@@ -106,7 +106,7 @@ void main() {
         // pointer, rather than stopping at the initially mounted packages.
         await gesture.moveTo(
           Offset(viewport.center.dx, viewport.bottom - 20),
-          timeStamp: const Duration(milliseconds: 700),
+          timeStamp: const Duration(milliseconds: 1100),
         );
         for (var frame = 0; frame < 60; frame++) {
           await tester.pump(const Duration(milliseconds: 16));
@@ -224,14 +224,14 @@ void main() {
         final gesture = await tester.startGesture(
           tester.getCenter(lastPackage),
         );
-        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(seconds: 1));
         expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
 
         // Holding near the upper edge must scroll toward the start of the
         // lazy list and select every row that passes under the pointer.
         await gesture.moveTo(
           Offset(viewport.center.dx, viewport.top + 20),
-          timeStamp: const Duration(milliseconds: 700),
+          timeStamp: const Duration(milliseconds: 1100),
         );
         for (var frame = 0; frame < 60; frame++) {
           await tester.pump(const Duration(milliseconds: 16));
@@ -360,7 +360,7 @@ void main() {
         );
 
         final gesture = await tester.startGesture(tester.getCenter(package));
-        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(seconds: 1));
         expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
         final offsetBeforeCenterHold = scrollPosition.pixels;
 
@@ -369,7 +369,7 @@ void main() {
         // upper edge and the list would scroll upward while the finger rests.
         await gesture.moveTo(
           viewport.center,
-          timeStamp: const Duration(milliseconds: 700),
+          timeStamp: const Duration(milliseconds: 1100),
         );
         for (var frame = 0; frame < 60; frame++) {
           await tester.pump(const Duration(milliseconds: 16));
@@ -458,13 +458,13 @@ void main() {
         final gesture = await tester.startGesture(
           tester.getCenter(firstPackage),
         );
-        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(seconds: 1));
         expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
 
         final offsetBeforeAutoScroll = scrollPosition.pixels;
         await gesture.moveTo(
           Offset(viewport.center.dx, viewport.bottom - 4),
-          timeStamp: const Duration(milliseconds: 700),
+          timeStamp: const Duration(milliseconds: 1100),
         );
         for (var frame = 0; frame < 30; frame++) {
           await tester.pump(const Duration(milliseconds: 16));

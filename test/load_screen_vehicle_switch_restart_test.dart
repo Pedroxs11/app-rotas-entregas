@@ -246,12 +246,12 @@ void main() {
       final first = tester.getCenter(firstPackage);
       final viewport = tester.getRect(find.byType(CustomScrollView));
       final gesture = await tester.startGesture(first, pointer: 1);
-      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(seconds: 1));
       expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
       final edge = Offset(viewport.center.dx, viewport.bottom - 20);
       await gesture.moveTo(
         edge,
-        timeStamp: const Duration(milliseconds: 700),
+        timeStamp: const Duration(milliseconds: 1100),
       );
       for (var frame = 0; frame < 60; frame++) {
         await tester.pump(const Duration(milliseconds: 16));

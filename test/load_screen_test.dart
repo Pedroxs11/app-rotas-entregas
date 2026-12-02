@@ -90,13 +90,13 @@ Future<int> _dragSelectToBottom(
   final first = tester.getCenter(find.text('Pacote 01'));
   final viewport = tester.getRect(find.byType(CustomScrollView));
   final gesture = await tester.startGesture(first);
-  await tester.pump(const Duration(milliseconds: 600));
+  await tester.pump(const Duration(seconds: 1));
   expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
 
   // Keep the finger near the bottom edge so the real auto-scroll behavior
   // moves the lazy list underneath it, just as it does on a phone.
   final edge = Offset(first.dx, viewport.bottom - 30);
-  await gesture.moveTo(edge, timeStamp: const Duration(milliseconds: 700));
+  await gesture.moveTo(edge, timeStamp: const Duration(milliseconds: 1100));
   await tester.pump();
 
   final frames = (autoScrollDuration.inMilliseconds / 16).ceil();
@@ -410,11 +410,11 @@ void main(){
       final last = tester.getCenter(find.text('Pacote 80'));
       final viewport = tester.getRect(find.byType(CustomScrollView));
       final gesture = await tester.startGesture(last);
-      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(seconds: 1));
       expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
 
       final edge = Offset(last.dx, viewport.top + 30);
-      await gesture.moveTo(edge, timeStamp: const Duration(milliseconds: 700));
+      await gesture.moveTo(edge, timeStamp: const Duration(milliseconds: 1100));
       await tester.pump();
 
       for (var frame = 0; frame < 125; frame++) {
@@ -471,14 +471,14 @@ void main(){
     final sixth = tester.getCenter(find.text('Pacote 06'));
     final gesture = await tester.createGesture();
     await gesture.down(first, timeStamp: Duration.zero);
-    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(seconds: 1));
     expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
     // Showing the bulk-action button must not move the rows under the finger.
     expect(tester.getCenter(find.text('Pacote 04')), fourth);
 
     // Pin the pointer-down event to zero, then advance pointer and scheduler
     // timestamps together so no move is discarded as an out-of-order event.
-    var pointerTimestamp = const Duration(milliseconds: 600);
+    var pointerTimestamp = const Duration(seconds: 1);
     Future<void> moveToNextFrame(Offset position) async {
       await gesture.moveTo(position, timeStamp: pointerTimestamp);
       await tester.pump(const Duration(milliseconds: 16));
@@ -1642,12 +1642,12 @@ void main(){
       final first = tester.getCenter(find.text('Pacote 01'));
       final viewport = tester.getRect(find.byType(CustomScrollView));
       final gesture = await tester.startGesture(first, pointer: 1);
-      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(seconds: 1));
       expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
 
       await gesture.moveTo(
         Offset(first.dx, viewport.bottom - 30),
-        timeStamp: const Duration(milliseconds: 700),
+        timeStamp: const Duration(milliseconds: 1100),
       );
       await tester.pump(const Duration(milliseconds: 160));
 
@@ -1713,12 +1713,12 @@ void main(){
       final first = tester.getCenter(find.text('Pacote 01'));
       final viewport = tester.getRect(find.byType(CustomScrollView));
       final drag = await tester.startGesture(first, pointer: 1);
-      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(seconds: 1));
       expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
 
       await drag.moveTo(
         Offset(first.dx, viewport.bottom - 30),
-        timeStamp: const Duration(milliseconds: 700),
+        timeStamp: const Duration(milliseconds: 1100),
       );
       await tester.pump(const Duration(milliseconds: 160));
 
@@ -1790,7 +1790,7 @@ void main(){
 
       final first = tester.getCenter(find.text('Pacote 01'));
       final primary = await tester.startGesture(first, pointer: 1);
-      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(seconds: 1));
       expect(find.text('1 pacote(s) selecionado(s)'), findsOneWidget);
 
       final second = tester.getCenter(find.text('Pacote 02'));
@@ -1807,7 +1807,7 @@ void main(){
       await tester.pump(const Duration(milliseconds: 100));
       final unrelated = tester.getCenter(find.text('Pacote 04'));
       final secondary = await tester.startGesture(unrelated, pointer: 2);
-      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(seconds: 1));
       expect(
         find.text('2 pacote(s) selecionado(s)'),
         findsOneWidget,

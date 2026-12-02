@@ -131,15 +131,15 @@ Future<TestGesture> _startDragAutoScroll(
   final nextPackage = tester.getCenter(find.text(nextPackageLabel));
   final viewport = tester.getRect(find.byType(CustomScrollView));
   final gesture = await tester.startGesture(start, pointer: 1);
-  await tester.pump(const Duration(milliseconds: 600));
+  await tester.pump(const Duration(seconds: 1));
   await gesture.moveTo(
     nextPackage,
-    timeStamp: const Duration(milliseconds: 700),
+    timeStamp: const Duration(milliseconds: 1100),
   );
   await tester.pump(const Duration(milliseconds: 16));
   await gesture.moveTo(
     Offset(nextPackage.dx, viewport.bottom - 30),
-    timeStamp: const Duration(milliseconds: 716),
+    timeStamp: const Duration(milliseconds: 1116),
   );
   await tester.pump(const Duration(milliseconds: 160));
   // The auto-scroll hit-test updates selection after layout; rebuild the

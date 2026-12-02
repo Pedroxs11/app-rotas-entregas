@@ -103,7 +103,7 @@ void main() {
           );
           expect(
             data.hint,
-            'Toque para selecionar este pacote e depois escolha um compartimento.',
+            'Toque para selecionar este pacote. Mantenha pressionado por 1 segundo para selecionar vários.',
           );
           expect(data.hasAction(SemanticsAction.tap), isTrue);
           expect(data.hasFlag(SemanticsFlag.isButton), isTrue);
